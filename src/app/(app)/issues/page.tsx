@@ -7,6 +7,8 @@ import { reportIssue } from "@/app/actions/field";
 import { PhotoInput } from "@/components/PhotoInput";
 import { fmtDateTime } from "@/lib/format";
 import { ResolveButton } from "./ResolveButton";
+import { scopeOf, visibleLocationIds } from "@/lib/access";
+import { isLead } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +18,13 @@ export default async function Issues({ searchParams }: { searchParams: Promise<{
   const status = sp.status === "RESOLVED" ? "RESOLVED" : "OPEN";
   const sb = admin();
   let iq = sb.from("Issue").select("*, location:Location(name), reportedBy:User(name)").eq("status", status).order("createdAt", { ascending: false });
-  if (user.role === "STAFF") iq = iq.eq("reportedById", user.id);
-  const [ir, lr] = await Promise.all([iq, sb.from("Location").select("id, name").eq("active", true).order("name")]);
-  const issues = must(ir, "issues") as (Issue & { location: Pick<Location, "name"> | null; reportedBy: Pick<Profile, "name"> })[];
-  const locations = must(lr, "locations") as Pick<Location, "id" | "name">[];
+  const lead = isLead(user.role);
+  if (!lead) iq = iq.eq("reportedById", user.id);
+  // The location list follows what this person may open (staff: where they are scheduled).
+  const [ir, lr, locIds, scope] = await Promise.all([iq, sb.from("Location").select("id, name").eq("active", true).order("name"), visibleLocationIds(user), scopeOf(user.id, user.role)]);
+  const issues = (must(ir, "issues") as (Issue & { location: Pick<Location, "name"> | null; reportedBy: Pick<Profile, "name"> })[])
+    .filter((i) => !lead || !scope || !i.locationId || scope.locationIds.includes(i.locationId));
+  const locations = (must(lr, "locations") as Pick<Location, "id" | "name">[]).filter((l) => !locIds || locIds.includes(l.id));
   const photos = await signedUrls(issues.map((i) => i.photoPath));
   return (
     <>
@@ -50,7 +55,7 @@ export default async function Issues({ searchParams }: { searchParams: Promise<{
               <div className="flex items-start justify-between gap-2"><div className="font-semibold">{i.title}</div><Badge value={i.status} /></div>
               <div className="text-xs text-slate-500">{i.location?.name ?? "General"} · {i.reportedBy.name} · {fmtDateTime(i.createdAt)}</div>
               {i.detail && <p className="mt-1 text-sm">{i.detail}</p>}
-              {user.role !== "STAFF" && i.status === "OPEN" && <div className="mt-2"><ResolveButton id={i.id} /></div>}
+              {lead && i.status === "OPEN" && <div className="mt-2"><ResolveButton id={i.id} /></div>}
             </div>
           </div>
         ))}

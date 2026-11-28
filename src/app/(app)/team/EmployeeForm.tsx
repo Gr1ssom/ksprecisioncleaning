@@ -6,7 +6,9 @@ import type { Role } from "@/lib/session";
 
 type Emp = { id: string; name: string; email: string; phone: string | null; role: Role; hourlyRate: number; waveEmployeeId: string | null };
 
-export function EmployeeForm({ emp, roles, showPay, lockRole }: { emp?: Emp; roles: Role[]; showPay: boolean; lockRole?: boolean }) {
+export type ScopeOptions = { clients: { id: string; name: string; locations: { id: string; name: string }[] }[]; loose: { id: string; name: string }[]; selected: string[] };
+
+export function EmployeeForm({ emp, roles, showPay, lockRole, scope }: { emp?: Emp; roles: Role[]; showPay: boolean; lockRole?: boolean; scope?: ScopeOptions }) {
   const [state, action, pending] = useActionState(saveUser, null);
   return (
     <form action={action} className="space-y-4">
@@ -27,7 +29,7 @@ export function EmployeeForm({ emp, roles, showPay, lockRole }: { emp?: Emp; rol
 
       <fieldset>
         <legend className="label">Access level</legend>
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {(lockRole && emp ? [emp.role] : roles).map((r) => (
             <label key={r} className="flex cursor-pointer gap-3 rounded-lg border border-slate-300 p-3 has-[:checked]:border-ink has-[:checked]:ring-2 has-[:checked]:ring-slate-200">
               <input type="radio" name="role" value={r} defaultChecked={(emp?.role ?? "STAFF") === r} className="mt-0.5" />
@@ -37,6 +39,36 @@ export function EmployeeForm({ emp, roles, showPay, lockRole }: { emp?: Emp; rol
         </div>
         {lockRole && <p className="mt-1 text-xs text-slate-500">You can&apos;t change your own access level.</p>}
       </fieldset>
+
+      {scope && (scope.clients.length > 0 || scope.loose.length > 0) && (
+        <fieldset>
+          <legend className="label">Limit to these clients and locations</legend>
+          <input type="hidden" name="scopeShown" value="1" />
+          <div className="max-h-72 space-y-3 overflow-y-auto rounded-lg border border-slate-300 p-3">
+            {scope.clients.map((c) => (
+              <div key={c.id}>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold md:min-h-8">
+                  <input type="checkbox" name="scope" value={`client:${c.id}`} defaultChecked={scope.selected.includes(`client:${c.id}`)} className="h-5 w-5" />{c.name}
+                  <span className="text-xs font-normal text-slate-500">every location, including ones added later</span>
+                </label>
+                <div className="ml-7 grid gap-x-4 sm:grid-cols-2">
+                  {c.locations.map((l) => (
+                    <label key={l.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm md:min-h-8">
+                      <input type="checkbox" name="scope" value={`location:${l.id}`} defaultChecked={scope.selected.includes(`location:${l.id}`)} className="h-5 w-5" />{l.name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {scope.loose.map((l) => (
+              <label key={l.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm md:min-h-8">
+                <input type="checkbox" name="scope" value={`location:${l.id}`} defaultChecked={scope.selected.includes(`location:${l.id}`)} className="h-5 w-5" />{l.name}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">Leave everything unticked for no limit. Managers and trainers see only what is ticked. Staff can only be given, or claim, jobs at ticked places. Owners are never limited.</p>
+        </fieldset>
+      )}
 
       {showPay && (
         <div className="grid gap-3 sm:grid-cols-2">

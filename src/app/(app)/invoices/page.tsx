@@ -5,12 +5,15 @@ import { requireUser } from "@/lib/auth";
 import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
 import { fmtDate, money, today } from "@/lib/format";
 import { waveConfigured } from "@/lib/wave";
+import { visibleClientIds } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function Invoices() {
-  await requireUser("MANAGER");
-  const invoices = must(await admin().from("Invoice").select("*, client:Client(*)").order("createdAt", { ascending: false }), "invoices") as (Invoice & { client: Client })[];
+  const me = await requireUser("MANAGER");
+  const clientIds = await visibleClientIds(me);
+  const iq = admin().from("Invoice").select("*, client:Client(*)").order("createdAt", { ascending: false });
+  const invoices = must(await (clientIds ? iq.in("clientId", clientIds) : iq), "invoices") as (Invoice & { client: Client })[];
   const now = today();
   const sum = (st: string) => invoices.filter((i) => i.status === st).reduce((s, i) => s + Number(i.total), 0);
   const overdue = invoices.filter((i) => i.status === "SENT" && i.dueDate < now);

@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import Link from "next/link";
 import { BookOpen, MapPin } from "lucide-react";
 import { NewLocations } from "./NewLocations";
+import { scopeOf } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,8 @@ function ClientFields({ c, services }: { c?: C; services: Svc[] }) {
 }
 
 export default async function Clients() {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
+  const scope = await scopeOf(me.id, me.role);
   const sb = admin();
   const [c, st] = await Promise.all([
     sb.from("Client").select("*, locations:Location(id, name, address, latitude, active), sops:Sop(id, title), rates:ClientRate(*), invoices:Invoice(id, status)").order("name"),
@@ -84,6 +86,8 @@ export default async function Clients() {
   ]);
   const services = must(st, "services") as ServiceType[];
   const clients = (must(c, "clients") as (Client & { locations: Pick<Location, "id" | "name" | "address" | "latitude" | "active">[]; sops: { id: string; title: string }[]; rates: ClientRate[]; invoices: { id: string; status: string }[] })[])
+    .filter((x) => !scope || scope.clientIds.includes(x.id))
+    .map((x) => ({ ...x, locations: x.locations.filter((l) => !scope || scope.locationIds.includes(l.id)) }))
     .map((x) => ({ ...x, locations: [...x.locations].sort((a, b) => a.name.localeCompare(b.name)), sops: [...x.sops].sort((a, b) => a.title.localeCompare(b.title)), invoices: x.invoices.filter((i) => i.status === "SENT") }));
   return (
     <>

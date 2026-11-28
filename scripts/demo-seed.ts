@@ -32,7 +32,7 @@ async function q<T>(p: PromiseLike<{ data: T | null; error: { message: string } 
   return data as T;
 }
 
-const DATA_TABLES = ["RoomPhoto", "RoomTaskCheck", "RoomSession", "SopAck", "Checkin", "TimeEntry", "StockMovement", "StockLevel",
+const DATA_TABLES = ["UserScope", "TaskAck", "JobBriefing", "RoomPhoto", "RoomTaskCheck", "RoomSession", "SopAck", "Checkin", "TimeEntry", "StockMovement", "StockLevel",
   "Assignment", "Invoice", "Issue", "Room", "Layout", "ClientRate", "Sop", "Location", "Client", "Supply", "SupplyDepot", "Announcement", "User"];
 
 async function guard() {

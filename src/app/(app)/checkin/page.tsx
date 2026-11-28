@@ -8,6 +8,9 @@ import { Empty, FenceBadge, PageHeader, Badge } from "@/components/ui";
 import { supplyPickup, siteCheckIn, siteCheckOut } from "@/app/actions/field";
 import { fmtDateTime, fmtTime, today } from "@/lib/format";
 import { DepotPicker } from "./DepotPicker";
+import { visibleLocationIds } from "@/lib/access";
+import { isLead } from "@/lib/session";
+import { showAccessNotes } from "@/lib/scopeRules";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +21,9 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
   const sb = admin();
   let jq = sb.from("Assignment").select("*, location:Location(*), user:User!Assignment_userId_fkey(name)")
     .gte("date", today(-1)).lte("date", today()).in("status", ["SCHEDULED", "IN_PROGRESS"]).order("date", { ascending: false }).order("startTime");
-  if (user.role === "STAFF") jq = jq.eq("userId", user.id);
+  const lead = isLead(user.role);
+  if (!lead) jq = jq.eq("userId", user.id);
+  else { const ids = await visibleLocationIds(user); if (ids) jq = jq.in("locationId", ids); }
   const [ar, jr, dr, sr, rr] = await Promise.all([
     sb.from("TimeEntry").select("*, assignment:Assignment(*, location:Location(*))").eq("userId", user.id).is("clockOut", null).limit(1).maybeSingle(),
     jq,
@@ -63,17 +68,17 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
 
       {mode === "site" ? (
         <div className="space-y-3">
-          {jobs.length === 0 && <Empty>No jobs for you today. Ask your manager to assign one.</Empty>}
+          {jobs.length === 0 && <Empty>No jobs for you today. Claim an open shift from your dashboard, or ask your manager.</Empty>}
           {jobs.filter((j) => j.id !== active?.assignmentId).map((j) => (
             <div key={j.id} className="card">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-semibold">{j.location.name}</div>
-                  <div className="text-xs text-slate-500">{j.location.address} · {j.startTime}{user.role !== "STAFF" && ` · ${j.user?.name ?? "Unassigned"}`}</div>
+                  <div className="text-xs text-slate-500">{j.location.address} · {j.startTime}{lead && ` · ${j.user?.name ?? "Unassigned"}`}</div>
                 </div>
                 <Badge value={j.status} />
               </div>
-              {j.location.accessNotes && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{j.location.accessNotes}</p>}
+              {j.location.accessNotes && (lead || showAccessNotes(j, user.id, today())) && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{j.location.accessNotes}</p>}
               <div className="mt-3">
                 <GeoForm action={siteCheckIn} submitLabel="Check in here">
                   <input type="hidden" name="assignmentId" value={j.id} />

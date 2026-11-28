@@ -9,6 +9,7 @@ import { assignableRoles, canManage, ROLE_INFO } from "@/lib/team";
 import { fmtDate, fmtDateTime, hoursBetween, money, today, todayUTC } from "@/lib/format";
 import type { Assignment, Location, Profile, TimeEntry } from "@/lib/types";
 import { EmployeeForm } from "../EmployeeForm";
+import { scopeOptions } from "@/lib/scopeAdmin";
 import { EmployeeActions } from "./EmployeeActions";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,8 @@ export default async function Employee({ params, searchParams }: { params: Promi
       .then((r) => must(r, "jobs") as unknown as (Pick<Assignment, "id" | "date" | "startTime" | "status"> & { location: Pick<Location, "name"> })[]),
     lastSignIns(),
   ]);
+  // Scope is set by whoever manages this person; nobody edits their own, and owners have none.
+  const scope = manageable && !isSelf && emp.role !== "OWNER" ? await scopeOptions(me, emp.id) : undefined;
   const hours30 = entries.reduce((s, e) => s + hoursBetween(e.clockIn, e.clockOut), 0);
   const weekStart = todayUTC(-((todayUTC().getUTCDay() + 6) % 7));
   const hoursWeek = entries.filter((e) => new Date(e.clockIn) >= weekStart).reduce((s, e) => s + hoursBetween(e.clockIn, e.clockOut), 0);
@@ -50,7 +53,7 @@ export default async function Employee({ params, searchParams }: { params: Promi
         <section className="card">
           <h2 className="h2 mb-3">Details and access</h2>
           {manageable || isSelf ? (
-            <EmployeeForm emp={emp} roles={isSelf ? [emp.role] : assignableRoles(me)} showPay={me.role === "OWNER"} lockRole={isSelf} />
+            <EmployeeForm emp={emp} roles={isSelf ? [emp.role] : assignableRoles(me)} showPay={me.role === "OWNER"} lockRole={isSelf} scope={scope} />
           ) : (
             <p className="text-sm text-slate-600">{ROLE_INFO[emp.role].summary} Only the owner can change a {ROLE_INFO[emp.role].label.toLowerCase()}.</p>
           )}

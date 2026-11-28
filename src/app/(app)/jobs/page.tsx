@@ -5,6 +5,8 @@ import type { Assignment, Location, Profile, ServiceType } from "@/lib/types";
 import { requireUser } from "@/lib/auth";
 import { Badge, Empty, PageHeader } from "@/components/ui";
 import { isoDay, todayUTC } from "@/lib/format";
+import { scopeOf, visibleLocationIds } from "@/lib/access";
+import { isLead } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,21 +18,29 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
   const monday = new Date(t.getTime() - ((t.getUTCDay() + 6) % 7) * 86400_000 + offset * 7 * 86400_000);
   const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getTime() + i * 86400_000));
   const staffView = user.role === "STAFF";
+  const lead = isLead(user.role); // trainers see the schedule but don't change it
+  const scope = await scopeOf(user.id, user.role);
   const sb = admin();
   let jq = sb.from("Assignment").select("*, location:Location(name), user:User!Assignment_userId_fkey(name), serviceType:ServiceType(name)")
     .gte("date", isoDay(days[0])).lte("date", isoDay(days[6])).order("date").order("startTime");
   if (staffView) jq = jq.or(`userId.eq.${user.id},userId.is.null`);
-  else if (sp.who === "open") jq = jq.is("userId", null);
-  else if (sp.who) jq = jq.eq("userId", sp.who);
+  else {
+    // Trainers and managers: everyone's jobs, inside the places they look after.
+    const ids = await visibleLocationIds(user);
+    if (ids) jq = jq.in("locationId", ids);
+    if (sp.who === "open") jq = jq.is("userId", null);
+    else if (sp.who) jq = jq.eq("userId", sp.who);
+  }
   const [jr, ur] = await Promise.all([jq, staffView ? null : sb.from("User").select("id, name").eq("active", true).order("name")]);
-  const jobs = must(jr, "jobs") as (Assignment & { location: Pick<Location, "name">; user: Pick<Profile, "name"> | null; serviceType: Pick<ServiceType, "name"> | null })[];
+  const jobs = (must(jr, "jobs") as (Assignment & { location: Pick<Location, "name">; user: Pick<Profile, "name"> | null; serviceType: Pick<ServiceType, "name"> | null })[])
+    .filter((j) => !staffView || j.userId === user.id || !scope || scope.locationIds.includes(j.locationId));
   const staff = ur ? (must(ur, "team") as Pick<Profile, "id" | "name">[]) : [];
   const q = (o: Record<string, string | number | undefined>) => "?" + new URLSearchParams(Object.entries({ week: offset, who: sp.who, ...o }).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
 
   return (
     <>
       <PageHeader title={staffView ? "My jobs" : "Schedule"} subtitle={`Week of ${monday.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`}
-        action={!staffView && <Link href="/jobs/new" className="btn-primary">New job</Link>} />
+        action={lead && <Link href="/jobs/new" className="btn-primary">New job</Link>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={q({ week: offset - 1 })} className="btn-secondary">← Prev</Link>
         <Link href={q({ week: 0 })} className="btn-secondary">This week</Link>
@@ -51,7 +61,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
             <div key={d.toISOString()} className={`rounded-xl border p-2 ${isToday ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-surface"}`}>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-600">
                 {d.toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" })}
-                {!staffView && <Link href={`/jobs/new?date=${isoDay(d)}`} className="-m-2 flex h-10 w-10 items-center justify-center text-brand-600" title="Add job" aria-label="Add job"><Plus className="h-3.5 w-3.5" /></Link>}
+                {lead && <Link href={`/jobs/new?date=${isoDay(d)}`} className="-m-2 flex h-10 w-10 items-center justify-center text-brand-600" title="Add job" aria-label="Add job"><Plus className="h-3.5 w-3.5" /></Link>}
               </div>
               <div className="space-y-1.5">
                 {dayJobs.map((j) => {

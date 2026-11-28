@@ -50,6 +50,7 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
 - `npm run demo:seed` (needs `ALLOW_DEMO_SEED=1`) loads @ks.test demo logins and data;
   `-- --clear` removes all business data. Both refuse once a real team member exists.
 - Invoice numbers come from the `invoice_number_seq` sequence (column default). Never compute them.
+  `Invoice.paidAt` is set when an invoice is marked paid; money "this month" follows that date.
 - **Live updates:** every app table has the `app_change` statement trigger (`notify_app_change()`),
   which pings the private Realtime topic `app` with the table name only. `LiveRefresh` (in the app
   layout) hears it and calls `router.refresh()`, so pages stay current while data is still read on
@@ -66,12 +67,27 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   Never use `new Date().getDate()`/`getDay()` for business dates.
 
 ## Roles
-- `STAFF` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Pages call `requireUser("MANAGER")` etc.;
-  server actions check again themselves. Never rely on hiding a link.
-- Owner only: payroll, pay rates, and managing managers/owners. Managers: scheduling, locations,
-  floor plans, SOPs, inventory, time approval, clients, invoices, and managing **staff**.
+- `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
+  and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call
+  `requireUser("MANAGER")` etc.; server actions check again themselves. Never rely on hiding a link.
+- Trainer: everything staff do, plus the schedule, locations and job room maps of the people they
+  train (read-only) and writing SOPs. Managers: scheduling, locations, floor plans, inventory, time
+  approval, clients, invoices, revenue, and managing staff and trainers. Owner only: payroll, pay
+  rates, labour cost and profit, and managing managers/owners.
+- **Scope** (`UserScope`, set on a person's Team page): the clients and/or locations someone is
+  limited to; no rows = no limit, owners are never limited. Managers and trainers see and change
+  only what is in scope; staff can only be given, or claim, jobs in scope. Rules are in
+  `src/lib/scopeRules.ts`; `src/lib/access.ts` has the checks (`scopeOf`, `visibleLocationIds`,
+  `visibleClientIds`, `canOpenJob`, `canWorkJob`, `requireLocation`). **Every page or action that
+  reads or changes a location, client, job, hours, invoice or SOP must go through them.**
+- **Site privacy:** staff open a location only while they have a job there today or later (or one in
+  progress). Access notes (key box, alarm) show to field roles only on the day of their own job or
+  while on site (`showAccessNotes()`), so a code can't be looked up afterwards. Keep this rule on any
+  new screen that shows `accessNotes`.
+- Open shifts (jobs with no `userId`) are claimed by the worker (`claimShift`, first tap wins).
+  Nobody checks in on an open shift without claiming it; managers assign by editing the job.
 - Team management rules live in `src/lib/team.ts` (`canManage`, `assignableRoles`, `ACCESS_MATRIX`,
-  shown on the Team page). Nobody changes their own access level or turns off their own login; the
+  shown on the Team page). Nobody changes their own access level, scope or login status; the
   last active owner can't be demoted, turned off or removed. "Remove" deletes only people with no
   work history; anyone with history is turned off instead (login banned, `active = false`) so
   payroll and job records stay intact.
@@ -115,6 +131,19 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   link): there is no Drive API connection, so don't claim files sync or that access is checked.
 - A client and its locations can be created on one form (Clients page). Locations added there are
   geocoded from the address on save (`src/lib/geocode.ts`), best effort.
+
+## Acknowledging what is new on a job
+- When the assigned person begins a job (checked in), anything new for them at that site must be
+  acknowledged before the room map unlocks: SOPs added or changed (`SopAck` per version) and tasks
+  added to rooms (`Briefing` panel, `ackJobBriefing`, one `JobBriefing` row per job and person).
+- Each room asks again when they start it: tasks they have not acknowledged for that room
+  (`TaskAck` per person, room and label) are listed, and "Got it, start this room" records them.
+  On a first visit that is every task; afterwards only what was added. Removing a task asks nothing.
+- The server enforces both (`roomGate` in `actions/field.ts`); the UI only mirrors it. Rules are in
+  `src/lib/briefingRules.ts`, loading in `src/lib/briefing.ts`. Managers helping on someone else's
+  job are not held up.
+- The job's room map is also the report: per room it shows start and stop times, time against usual,
+  task ticks with their time, and when tasks were acknowledged (`RoomLog`, "Room report" table).
 
 ## Floor plans and room timers
 - A `Layout` belongs to a location; `Room`s are polygons in **percent of the canvas** (`points`).

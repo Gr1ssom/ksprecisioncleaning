@@ -7,6 +7,10 @@ import { fromLocalInput } from "@/lib/format";
 import { removeImages, uploadDataUrl, uploadDoc } from "@/lib/storage";
 import { cleanLink, parseScope, sopFileProblem } from "@/lib/sops";
 import { geocode } from "@/lib/geocode";
+import { saveScope } from "@/lib/scopeAdmin";
+import { canOpenClient, locationManageable, scopeOf } from "@/lib/access";
+import { locationInScope } from "@/lib/scopeRules";
+import { isLead } from "@/lib/session";
 import { audit, diff } from "@/lib/audit";
 import type { Role } from "@/lib/session";
 import { assignableRoles, canManage } from "@/lib/team";
@@ -17,6 +21,14 @@ const n = (f: FormData, k: string) => { const v = s(f, k); return v == null ? nu
 const lines = (v: string | null) => (v ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 const done = (path: string) => { revalidatePath("/", "layout"); redirect(path); };
 const addDays = (iso: string, d: number) => new Date(Date.parse(iso + "T00:00:00Z") + d * 86400_000).toISOString().slice(0, 10);
+
+/** Managers limited to some clients/locations can't change anything outside them. */
+async function guardLocation(me: Profile, locationId: string | null | undefined) {
+  if (!(await locationManageable(me, locationId))) throw new Error("That location is outside the clients and locations you manage. Ask the owner.");
+}
+async function guardClient(me: Profile, clientId: string | null | undefined) {
+  if (!isLead(me.role) || !(await canOpenClient(me, clientId))) throw new Error("That client is outside the clients and locations you manage. Ask the owner.");
+}
 
 // ---------- Assignments ----------
 export async function saveAssignment(form: FormData) {
@@ -32,10 +44,19 @@ export async function saveAssignment(form: FormData) {
     endTime: s(form, "endTime"),
     notes: s(form, "notes"),
   };
+  const backTo = id ? `/jobs/${id}/edit` : "/jobs/new";
+  if (!(await locationManageable(me, data.locationId))) redirect(`${backTo}?error=${encodeURIComponent("That location is outside the clients and locations you manage.")}`);
+  if (data.userId) {
+    // People limited to certain places can only be given jobs there.
+    const who = must(await sb.from("User").select("name, role").eq("id", data.userId).single(), "team member") as Pick<Profile, "name" | "role">;
+    if (!locationInScope(await scopeOf(data.userId, who.role), data.locationId))
+      redirect(`${backTo}?error=${encodeURIComponent(`${who.name} is limited to other locations. Pick someone else, or change their limit on the Team page.`)}`);
+  }
   const taskLabels = lines(s(form, "tasks"));
   const repeat = Math.min(Math.max(Number(form.get("repeatWeeks") || 0), 0), 26);
   if (id) {
-    const prev = must(await sb.from("Assignment").select("tasks").eq("id", id).single(), "job") as Pick<Assignment, "tasks">;
+    const prev = must(await sb.from("Assignment").select("tasks, locationId").eq("id", id).single(), "job") as Pick<Assignment, "tasks" | "locationId">;
+    await guardLocation(me, prev.locationId);
     const tasks = taskLabels.map((label) => ({ label, done: prev.tasks?.find((t) => t.label === label)?.done ?? false }));
     must(await sb.from("Assignment").update({ ...data, tasks }).eq("id", id), "save job");
     return done(`/jobs/${id}`);
@@ -48,7 +69,8 @@ export async function saveAssignment(form: FormData) {
 
 export async function setAssignmentStatus(id: string, status: "SCHEDULED" | "CANCELLED" | "MISSED" | "COMPLETED") {
   const me = await requireUser("MANAGER");
-  const prev = must(await admin().from("Assignment").select("status, date, location:Location(name)").eq("id", id).single(), "job") as unknown as { status: string; date: string; location: { name: string } };
+  const prev = must(await admin().from("Assignment").select("status, date, locationId, location:Location(name)").eq("id", id).single(), "job") as unknown as { status: string; date: string; locationId: string; location: { name: string } };
+  await guardLocation(me, prev.locationId);
   must(await admin().from("Assignment").update({ status }).eq("id", id), "update job");
   await audit(me, "job.status", "Assignment", id, `Job at ${prev.location.name} on ${prev.date}: ${prev.status.toLowerCase()} → ${status.toLowerCase()}`, { before: { status: prev.status }, after: { status } });
   revalidatePath("/", "layout");
@@ -64,15 +86,20 @@ export async function saveLocation(form: FormData) {
     accessNotes: s(form, "accessNotes"), clientId: s(form, "clientId"), active: form.get("active") !== "off",
   };
   const sb = admin();
+  if (id) await guardLocation(me, id);
+  const myScope = await scopeOf(me.id, me.role);
+  if (myScope && data.clientId && !myScope.clientIds.includes(data.clientId)) throw new Error("That client is outside the clients and locations you manage. Ask the owner.");
   const prev = id ? (must(await sb.from("Location").select("name, address, latitude, longitude, geofenceM, clientId, active").eq("id", id).single(), "location") as Record<string, unknown>) : null;
   const loc = must(id ? await sb.from("Location").update(data).eq("id", id).select("id").single() : await sb.from("Location").insert(data).select("id").single(), "save location") as { id: string };
+  // A limited manager keeps access to the location they just added.
+  if (!id && myScope) must(await sb.from("UserScope").insert({ userId: me.id, locationId: loc.id }), "save scope");
   const ch = diff(prev, data);
   if (!id || ch.after) await audit(me, id ? "location.update" : "location.create", "Location", loc.id, `${id ? "Updated" : "Added"} location ${data.name}${id && ch.after ? ` (${Object.keys(ch.after).join(", ")})` : ""}`, ch);
   done(`/locations/${loc.id}`);
 }
 
 export async function saveSop(_: unknown, form: FormData): Promise<{ error?: string }> {
-  const me = await requireUser("MANAGER");
+  const me = await requireUser("TRAINER");
   const sb = admin();
   const id = s(form, "id");
   const title = s(form, "title");
@@ -80,7 +107,14 @@ export async function saveSop(_: unknown, form: FormData): Promise<{ error?: str
   let linkUrl: string | null;
   try { linkUrl = cleanLink(s(form, "linkUrl")); }
   catch { return { error: "That link doesn't look right. Copy the share link from Google Drive and paste it again." }; }
-  const prev = id ? (must(await sb.from("Sop").select("version, filePath, fileName").eq("id", id).single(), "SOP") as { version: number; filePath: string | null; fileName: string | null }) : null;
+  const prev = id ? (must(await sb.from("Sop").select("version, filePath, fileName, clientId, locationId").eq("id", id).single(), "SOP") as { version: number; filePath: string | null; fileName: string | null; clientId: string | null; locationId: string | null }) : null;
+  const target = parseScope(s(form, "scope"));
+  // Someone limited to certain clients/locations writes SOPs for those only (not company-wide ones).
+  const myScope = await scopeOf(me.id, me.role);
+  const outside = (t: { clientId: string | null; locationId: string | null }) =>
+    !!myScope && (t.locationId ? !myScope.locationIds.includes(t.locationId) : t.clientId ? !myScope.clientIds.includes(t.clientId) : true);
+  if (prev && outside(prev)) return { error: "This SOP belongs to a client or location outside the ones you look after. Ask the owner to change it." };
+  if (outside(target)) return { error: "You can only write SOPs for the clients and locations you look after. Pick one of those under \"Applies to\"." };
   const file = form.get("file");
   const upload = file instanceof File && file.size > 0 ? file : null;
   if (upload) { const problem = sopFileProblem(upload); if (problem) return { error: problem }; }
@@ -92,7 +126,7 @@ export async function saveSop(_: unknown, form: FormData): Promise<{ error?: str
     try { filePath = await uploadDoc(upload, "sops"); fileName = upload.name; }
     catch (e) { return { error: `${(e as Error).message}. Try again, or paste a Google Drive link instead.` }; }
   }
-  const data = { title, category: s(form, "category") ?? "General", body, linkUrl, filePath, fileName, ...parseScope(s(form, "scope")) };
+  const data = { title, category: s(form, "category") ?? "General", body, linkUrl, filePath, fileName, ...target };
   if (id && prev) {
     // A new version asks everyone to read it again.
     must(await sb.from("Sop").update({ ...data, version: prev.version + 1, updatedAt: new Date().toISOString() }).eq("id", id), "save SOP");
@@ -109,8 +143,9 @@ export async function saveSop(_: unknown, form: FormData): Promise<{ error?: str
 
 // ---------- Floor plans ----------
 export async function createLayout(form: FormData) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const locationId = String(form.get("locationId"));
+  await guardLocation(me, locationId);
   const sb = admin();
   const count = (await sb.from("Layout").select("id", { count: "exact", head: true }).eq("locationId", locationId)).count ?? 0;
   const l = must(await sb.from("Layout").insert({ locationId, name: s(form, "name") ?? "Floor plan", sortOrder: count }).select("id").single(), "add floor plan") as { id: string };
@@ -122,9 +157,10 @@ export type LayoutInput = { name: string; aspect: number; image: { keep: true } 
 
 /** Saves the whole floor plan from the editor: image, rooms in cleaning order, their tasks. */
 export async function saveLayout(layoutId: string, payload: LayoutInput) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const sb = admin();
   const cur = must(await sb.from("Layout").select("locationId, imagePath").eq("id", layoutId).single(), "floor plan") as { locationId: string; imagePath: string | null };
+  await guardLocation(me, cur.locationId);
   let imagePath = cur.imagePath;
   if ("remove" in payload.image) imagePath = null;
   if ("dataUrl" in payload.image) imagePath = await uploadDataUrl(payload.image.dataUrl, `layouts/${layoutId}`);
@@ -148,9 +184,10 @@ export async function saveLayout(layoutId: string, payload: LayoutInput) {
 }
 
 export async function deleteLayout(layoutId: string) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const sb = admin();
   const l = must(await sb.from("Layout").select("locationId, imagePath").eq("id", layoutId).single(), "floor plan") as { locationId: string; imagePath: string | null };
+  await guardLocation(me, l.locationId);
   must(await sb.from("Layout").delete().eq("id", layoutId), "delete floor plan");
   await removeImages([l.imagePath]);
   done(`/locations/${l.locationId}`);
@@ -210,8 +247,16 @@ export async function saveDepot(form: FormData) {
 }
 
 // ---------- Time ----------
+/** A limited manager approves and edits hours only for jobs at their locations. */
+async function guardTime(me: Profile, ids: string[]) {
+  const scope = await scopeOf(me.id, me.role);
+  if (!scope || !ids.length) return;
+  const rows = must(await admin().from("TimeEntry").select("id, assignment:Assignment(locationId)").in("id", ids), "time entries") as unknown as { id: string; assignment: { locationId: string } | null }[];
+  if (rows.length !== ids.length || rows.some((r) => !locationInScope(scope, r.assignment?.locationId))) throw new Error("Some of these hours are for locations outside the ones you manage. Ask the owner.");
+}
 export async function approveTime(ids: string[]) {
   const me = await requireUser("MANAGER");
+  await guardTime(me, ids);
   must(await admin().from("TimeEntry").update({ approved: true }).in("id", ids), "approve");
   await audit(me, "time.approve", "TimeEntry", ids.length === 1 ? ids[0] : null, `Approved ${ids.length} time ${ids.length === 1 ? "entry" : "entries"}`, { after: { ids } });
   revalidatePath("/time");
@@ -220,6 +265,7 @@ export async function approveTime(ids: string[]) {
 export async function editTime(form: FormData) {
   const me = await requireUser("MANAGER");
   const id = String(form.get("id"));
+  await guardTime(me, [id]);
   const out = s(form, "clockOut");
   const prev = must(await admin().from("TimeEntry").select("clockIn, clockOut, note, user:User!TimeEntry_userId_fkey(name)").eq("id", id).single(), "time entry") as unknown as { clockIn: string; clockOut: string | null; note: string | null; user: { name: string } };
   const next = { clockIn: fromLocalInput(String(form.get("clockIn"))).toISOString(), clockOut: out ? fromLocalInput(out).toISOString() : null, note: s(form, "note") };
@@ -234,7 +280,9 @@ export async function editTime(form: FormData) {
 
 // ---------- Issues / announcements ----------
 export async function resolveIssue(id: string) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
+  const issue = must(await admin().from("Issue").select("locationId").eq("id", id).single(), "issue") as { locationId: string | null };
+  if (issue.locationId) await guardLocation(me, issue.locationId);
   must(await admin().from("Issue").update({ status: "RESOLVED", resolvedAt: new Date().toISOString() }).eq("id", id), "resolve");
   revalidatePath("/", "layout");
 }
@@ -251,7 +299,11 @@ export async function saveClient(form: FormData) {
   const sb = admin();
   const id = s(form, "id");
   const data = { name: String(form.get("name")), contactName: s(form, "contactName"), email: s(form, "email"), phone: s(form, "phone"), billingAddress: s(form, "billingAddress"), waveCustomerId: s(form, "waveCustomerId"), notes: s(form, "notes") };
+  if (id) await guardClient(me, id);
+  const myScope = await scopeOf(me.id, me.role);
   const client = must(id ? await sb.from("Client").update(data).eq("id", id).select("id").single() : await sb.from("Client").insert(data).select("id").single(), "save client") as { id: string };
+  // A limited manager keeps access to the client they just added (and every location under it).
+  if (!id && myScope) must(await sb.from("UserScope").insert({ userId: me.id, clientId: client.id }), "save scope");
   // Per-visit price for each service type: rate_<serviceTypeId>. Blank = not offered / not priced yet.
   const set: { clientId: string; serviceTypeId: string; price: number }[] = [];
   const unset: string[] = [];
@@ -358,7 +410,11 @@ export async function saveUser(_: unknown, form: FormData): Promise<TeamResult> 
     const up = await sb.from("User").update(profile).eq("id", id);
     if (up.error) return { error: `Couldn't save: ${up.error.message}` };
     const ch = diff(target as unknown as Record<string, unknown>, profile);
-    if (ch.after || pw) await audit(me, "user.update", "User", id, `Updated ${name}${ch.after ? ` (${Object.keys(ch.after).join(", ")})` : ""}${pw ? "; set a new password" : ""}`, ch);
+    // Scope: only for other people, never owners, and only when the form showed the picker.
+    const scoped = form.has("scopeShown") && target.id !== me.id && role !== "OWNER" && canManage(me, target)
+      ? await saveScope(me, id, form.getAll("scope").map(String)) : null;
+    if (role === "OWNER") must(await sb.from("UserScope").delete().eq("userId", id), "clear scope");
+    if (ch.after || pw || scoped) await audit(me, "user.update", "User", id, `Updated ${name}${ch.after ? ` (${Object.keys(ch.after).join(", ")})` : ""}${pw ? "; set a new password" : ""}${scoped ? `; ${scoped}` : ""}`, ch);
     revalidatePath("/team", "layout");
     return { ok: "Saved." };
   }
@@ -371,7 +427,14 @@ export async function saveUser(_: unknown, form: FormData): Promise<TeamResult> 
     await sb.auth.admin.deleteUser(data.user.id); // don't leave a login without a profile
     return { error: `Couldn't save the team member: ${ins.error.message}` };
   }
-  await audit(me, "user.create", "User", data.user.id, `Added ${name} as ${role.toLowerCase()}`, { after: profile });
+  let ticks = form.getAll("scope").map(String);
+  if (!ticks.length && (await scopeOf(me.id, me.role))) {
+    // Someone added by a limited manager starts with that manager's limit, never with more.
+    ticks = (must(await sb.from("UserScope").select("clientId, locationId").eq("userId", me.id), "scope") as { clientId: string | null; locationId: string | null }[])
+      .map((r) => (r.clientId ? `client:${r.clientId}` : `location:${r.locationId}`));
+  }
+  const scoped = role !== "OWNER" ? await saveScope(me, data.user.id, ticks) : null;
+  await audit(me, "user.create", "User", data.user.id, `Added ${name} as ${role.toLowerCase()}${scoped ? `, ${scoped}` : ""}`, { after: profile });
   revalidatePath("/team", "layout");
   redirect(`/team/${data.user.id}?added=1`);
 }

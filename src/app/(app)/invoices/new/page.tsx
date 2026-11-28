@@ -6,19 +6,22 @@ import { createInvoice } from "@/app/actions/billing";
 import { fmtDate, money } from "@/lib/format";
 import { rateBook } from "@/lib/pricing";
 import Link from "next/link";
+import { scopeOf } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewInvoice({ searchParams }: { searchParams: Promise<{ clientId?: string; error?: string }> }) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const sp = await searchParams;
   const sb = admin();
-  const clients = must(await sb.from("Client").select("id, name").order("name"), "clients") as { id: string; name: string }[];
-  const clientId = sp.clientId ?? clients[0]?.id;
-  const visits = (clientId
+  const scope = await scopeOf(me.id, me.role);
+  const clients = (must(await sb.from("Client").select("id, name").order("name"), "clients") as { id: string; name: string }[]).filter((c) => !scope || scope.clientIds.includes(c.id));
+  const clientId = clients.some((c) => c.id === sp.clientId) ? sp.clientId : clients[0]?.id;
+  const visits = ((clientId
     ? must(await sb.from("Assignment").select("*, location:Location!inner(*), user:User!Assignment_userId_fkey(name), serviceType:ServiceType(*)")
         .eq("status", "COMPLETED").is("invoiceId", null).eq("location.clientId", clientId).order("date"), "visits")
-    : []) as (Assignment & { location: Location; user: Pick<Profile, "name"> | null; serviceType: ServiceType | null })[];
+    : [] as unknown[]) as (Assignment & { location: Location; user: Pick<Profile, "name"> | null; serviceType: ServiceType | null })[])
+    .filter((v) => !scope || scope.locationIds.includes(v.locationId));
   const rate = await rateBook();
   const unpriced = visits.filter((v) => rate(clientId, v.serviceTypeId) == null);
   return (

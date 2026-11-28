@@ -2,7 +2,7 @@ import {
   LayoutDashboard, MapPin, CalendarDays, Building2, BookOpen, TriangleAlert, Clock, Package,
   BarChart3, Handshake, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, type LucideIcon,
 } from "lucide-react";
-import { atLeast, type Role } from "./session";
+import { atLeast, isField, type Role } from "./session";
 
 /** One page. `min` is the lowest role that may open it (the page itself checks again). */
 export type NavLink = { href: string; label: string; icon: LucideIcon; min: Role };
@@ -20,7 +20,7 @@ const hours: NavLink = { href: "/time", label: "Hours", icon: Clock, min: "STAFF
 const payroll: NavLink = { href: "/payroll", label: "Payroll", icon: Wallet, min: "OWNER" };
 const account: NavLink = { href: "/account", label: "My account", icon: UserCog, min: "STAFF" };
 
-/** Staff work from a short flat list: the things they do on site. */
+/** Staff and trainers work from a short flat list: the things they do on site. */
 const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true }, sops, issues, hours, account];
 
 /** Managers and the owner: related pages share one sidebar entry and switch with tabs. */
@@ -45,7 +45,7 @@ const LEAD: NavItem[] = [
 
 /** The sidebar for a role, with tabs the role can't open removed. */
 export function navFor(role: Role): NavItem[] {
-  return (role === "STAFF" ? STAFF : LEAD)
+  return (isField(role) ? STAFF : LEAD)
     .filter((i) => atLeast(role, i.min))
     .map((i) => (i.tabs ? { ...i, tabs: i.tabs.filter((t) => atLeast(role, t.min)) } : i));
 }

@@ -7,10 +7,12 @@ import { normalizeTasks } from "@/lib/rooms";
 import { serviceTypes } from "@/lib/pricing";
 import type { Layout, Location, Room, RoomTypeTask } from "@/lib/types";
 import { LayoutEditor } from "./LayoutEditor";
+import { requireLocation } from "@/lib/access";
 
 export default async function EditLayout({ params }: { params: Promise<{ id: string; layoutId: string }> }) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const { id, layoutId } = await params;
+  await requireLocation(me, id);
   const sb = admin();
   const [lr, cr, services] = await Promise.all([
     sb.from("Layout").select("*, rooms:Room(*), location:Location(name)").eq("id", layoutId).maybeSingle(),

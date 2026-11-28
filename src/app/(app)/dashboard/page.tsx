@@ -6,7 +6,12 @@ import { postAnnouncement } from "@/app/actions/manage";
 import { rateBook } from "@/lib/pricing";
 import { requireUser } from "@/lib/auth";
 import { Badge, Empty, FenceBadge, PageHeader, Stat } from "@/components/ui";
-import { APP_TZ, fmtDate, fmtDateTime, fmtTime, hoursBetween, money, today, todayUTC } from "@/lib/format";
+import { APP_TZ, fmtDate, fmtDateTime, fmtTime, hoursBetween, localDate, money, today, todayUTC } from "@/lib/format";
+import { ClaimButton } from "@/components/ClaimButton";
+import { scopeOf } from "@/lib/access";
+import { isField, type Role } from "@/lib/session";
+import { computePayroll } from "@/lib/payroll";
+import type { Scope } from "@/lib/scopeRules";
 
 export const dynamic = "force-dynamic";
 
@@ -22,26 +27,28 @@ export default async function Dashboard() {
           <div className="mt-1 text-slate-700">{a.body}</div>
         </div>
       ))}
-      {user.role === "STAFF" ? <StaffDash userId={user.id} /> : <ManagerDash owner={user.role === "OWNER"} />}
+      {isField(user.role) ? <StaffDash userId={user.id} role={user.role} /> : <ManagerDash owner={user.role === "OWNER"} scope={await scopeOf(user.id, user.role)} />}
     </>
   );
 }
 
-async function StaffDash({ userId }: { userId: string }) {
+async function StaffDash({ userId, role }: { userId: string; role: Role }) {
   const sb = admin();
+  const scope = await scopeOf(userId, role);
   const J = "*, location:Location(name, address), serviceType:ServiceType(name)";
   const [r1, r2, r3, r4, r5] = await Promise.all([
     sb.from("Assignment").select(J).eq("userId", userId).eq("date", today()).neq("status", "CANCELLED").order("startTime"),
     sb.from("Assignment").select(J).eq("userId", userId).gt("date", today()).lte("date", today(7)).eq("status", "SCHEDULED").order("date").order("startTime"),
     sb.from("TimeEntry").select("*, assignment:Assignment(location:Location(name))").eq("userId", userId).is("clockOut", null).limit(1).maybeSingle(),
     sb.from("TimeEntry").select("clockIn, clockOut").eq("userId", userId).gte("clockIn", todayUTC(-((todayUTC().getUTCDay() + 6) % 7)).toISOString()),
-    sb.from("Assignment").select(J).is("userId", null).gte("date", today()).eq("status", "SCHEDULED").order("date").limit(3),
+    sb.from("Assignment").select(J).is("userId", null).gte("date", today()).eq("status", "SCHEDULED").order("date").order("startTime").limit(30),
   ]);
   const jobs = must(r1, "jobs") as JobRow[];
   const upcoming = must(r2, "upcoming") as JobRow[];
   const active = must(r3, "clock") as (TimeEntry & { assignment: { location: Pick<Location, "name"> } | null }) | null;
   const weekEntries = must(r4, "hours") as Pick<TimeEntry, "clockIn" | "clockOut">[];
-  const open = must(r5, "open shifts") as JobRow[];
+  // Open shifts this person may take (inside their limit, if they have one).
+  const open = (must(r5, "open shifts") as JobRow[]).filter((j) => !scope || scope.locationIds.includes(j.locationId)).slice(0, 6);
   const weekHours = weekEntries.reduce((s, e) => s + hoursBetween(e.clockIn, e.clockOut ?? new Date()), 0);
   return (
     <div className="space-y-5">
@@ -75,8 +82,8 @@ async function StaffDash({ userId }: { userId: string }) {
       {open.length > 0 && (
         <section>
           <h2 className="h2 mb-2">Open shifts</h2>
-          <p className="muted mb-2">Ask your manager to pick these up.</p>
-          <JobList jobs={open} showDate />
+          <p className="muted mb-2">Nobody has these yet. Claim one to add it to your jobs.</p>
+          <JobList jobs={open} showDate claim />
         </section>
       )}
     </div>
@@ -84,64 +91,93 @@ async function StaffDash({ userId }: { userId: string }) {
 }
 
 type JobRow = Assignment & { location: { name: string; address?: string }; user?: { name: string } | null; serviceType?: { name: string } | null };
-function JobList({ jobs, showDate, showUser }: { jobs: JobRow[]; showDate?: boolean; showUser?: boolean }) {
+function JobList({ jobs, showDate, showUser, claim }: { jobs: JobRow[]; showDate?: boolean; showUser?: boolean; claim?: boolean }) {
   return (
     <div className="space-y-2">
       {jobs.map((j) => {
         const t = j.tasks ?? [];
         return (
-          <Link key={j.id} href={`/jobs/${j.id}`} className="card flex items-center justify-between gap-3 hover:border-brand-500">
-            <div className="min-w-0">
+          <div key={j.id} className="card flex items-center justify-between gap-3 hover:border-brand-500">
+            <Link href={`/jobs/${j.id}`} className="min-w-0 flex-1 py-1">
               <div className="truncate font-semibold">{j.location.name}</div>
               <div className="truncate text-xs text-slate-500">
                 {j.serviceType && `${j.serviceType.name} · `}{showDate && `${fmtDate(j.date)} · `}{j.startTime}{j.endTime ? `–${j.endTime}` : ""}
                 {showUser && ` · ${j.user?.name ?? "Unassigned"}`}
               </div>
-            </div>
+            </Link>
             <div className="flex shrink-0 items-center gap-2">
               {t.length > 0 && <span className="text-xs text-slate-500">{t.filter((x) => x.done).length}/{t.length}</span>}
-              <Badge value={j.status} />
+              {claim ? <ClaimButton id={j.id} /> : <Badge value={j.status} />}
             </div>
-          </Link>
+          </div>
         );
       })}
     </div>
   );
 }
 
-async function ManagerDash({ owner }: { owner: boolean }) {
+async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   const sb = admin();
   const monthStart = today().slice(0, 8) + "01";
-  const [r1, r2, r3, r4, r5, r6, r7, r8, r9] = await Promise.all([
+  const lastMonthStart = new Date(Date.parse(monthStart + "T00:00:00Z") - 86400_000).toISOString().slice(0, 8) + "01";
+  type Labor = TimeEntry & { user: Pick<Profile, "name" | "email" | "waveEmployeeId" | "hourlyRate"> };
+  const [r1, r2, r3, r4, r5, r6, r7, r8, r9, r10] = await Promise.all([
     sb.from("Assignment").select("*, location:Location(name), user:User!Assignment_userId_fkey(name), serviceType:ServiceType(name)").eq("date", today()).neq("status", "CANCELLED").order("startTime"),
-    sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(location:Location(name))").is("clockOut", null),
-    sb.from("Checkin").select("*, user:User(name), location:Location(name), depot:SupplyDepot(name)").eq("withinFence", false).gte("at", todayUTC(-7).toISOString()).order("at", { ascending: false }).limit(5),
-    sb.from("Issue").select("id", { count: "exact", head: true }).eq("status", "OPEN"),
+    sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(locationId, location:Location(name))").is("clockOut", null),
+    sb.from("Checkin").select("*, user:User(name), location:Location(name), depot:SupplyDepot(name)").eq("withinFence", false).gte("at", todayUTC(-7).toISOString()).order("at", { ascending: false }).limit(40),
+    sb.from("Issue").select("locationId").eq("status", "OPEN"),
     sb.from("StockLevel").select("*, supply:Supply(name, reorderAt), depot:SupplyDepot(name)"),
-    sb.from("TimeEntry").select("id", { count: "exact", head: true }).eq("approved", false).not("clockOut", "is", null),
-    sb.from("Invoice").select("status, total, issueDate").in("status", ["SENT", "PAID"]),
-    sb.from("Assignment").select("serviceTypeId, location:Location!inner(clientId)").eq("status", "COMPLETED").is("invoiceId", null).not("location.clientId", "is", null),
-    sb.from("TimeEntry").select("clockIn, clockOut, user:User!TimeEntry_userId_fkey(hourlyRate)").gte("clockIn", new Date(monthStart + "T06:00:00Z").toISOString()).not("clockOut", "is", null),
+    sb.from("TimeEntry").select("id, assignment:Assignment(locationId)").eq("approved", false).not("clockOut", "is", null),
+    sb.from("Invoice").select("status, total, issueDate, paidAt, clientId").in("status", ["SENT", "PAID"]),
+    sb.from("Assignment").select("locationId, serviceTypeId, location:Location!inner(clientId)").eq("status", "COMPLETED").is("invoiceId", null).not("location.clientId", "is", null),
+    // Owner only: labour cost needs pay rates.
+    owner ? sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name, email, waveEmployeeId, hourlyRate)").gte("clockIn", new Date(lastMonthStart + "T06:00:00Z").toISOString()).not("clockOut", "is", null) : null,
+    owner ? sb.from("Assignment").select("serviceTypeId, location:Location!inner(clientId, client:Client(name)), timeEntry:TimeEntry(clockIn, clockOut, user:User!TimeEntry_userId_fkey(hourlyRate))").eq("status", "COMPLETED").gte("date", monthStart) : null,
   ]);
-  const jobs = must(r1, "jobs") as JobRow[];
-  const onClock = must(r2, "on the clock") as (TimeEntry & { user: Pick<Profile, "name">; assignment: { location: Pick<Location, "name"> } | null })[];
-  const flagged = must(r3, "flags") as (Checkin & { user: Pick<Profile, "name">; location: Pick<Location, "name"> | null; depot: Pick<SupplyDepot, "name"> | null })[];
-  const issues = r4.count ?? 0;
+  // Managers limited to some clients/locations see only those, including the money.
+  const inLoc = (id: string | null | undefined) => !scope || (!!id && scope.locationIds.includes(id));
+  const inClient = (id: string | null | undefined) => !scope || (!!id && scope.clientIds.includes(id));
+  const jobs = (must(r1, "jobs") as JobRow[]).filter((j) => inLoc(j.locationId));
+  const onClock = (must(r2, "on the clock") as (TimeEntry & { user: Pick<Profile, "name">; assignment: { locationId: string; location: Pick<Location, "name"> } | null })[]).filter((e) => inLoc(e.assignment?.locationId));
+  const flagged = (must(r3, "flags") as (Checkin & { user: Pick<Profile, "name">; location: Pick<Location, "name"> | null; depot: Pick<SupplyDepot, "name"> | null })[])
+    .filter((c) => !c.locationId || inLoc(c.locationId)).slice(0, 5);
+  const issues = (must(r4, "issues") as { locationId: string | null }[]).filter((i) => !i.locationId || inLoc(i.locationId)).length;
   const stock = must(r5, "stock") as (StockLevel & { supply: Pick<Supply, "name" | "reorderAt">; depot: Pick<SupplyDepot, "name"> })[];
-  const unapproved = r6.count ?? 0;
-  const invoices = must(r7, "invoices") as Pick<Invoice, "status" | "total" | "issueDate">[];
+  const unapproved = (must(r6, "hours") as unknown as { assignment: { locationId: string } | null }[]).filter((e) => !scope || inLoc(e.assignment?.locationId)).length;
+  const invoices = (must(r7, "invoices") as Pick<Invoice, "status" | "total" | "issueDate" | "paidAt" | "clientId">[]).filter((i) => inClient(i.clientId));
   const sent = invoices.filter((i) => i.status === "SENT");
   const outstanding = { total: sent.reduce((s, i) => s + Number(i.total), 0), count: sent.length };
-  const paidMonth = invoices.filter((i) => i.status === "PAID" && i.issueDate >= monthStart).reduce((s, i) => s + Number(i.total), 0);
+  // Paid = the month the invoice was marked paid (older invoices without a paid date fall back to the issue date).
+  const paidOn = (i: (typeof invoices)[number]) => (i.paidAt ? localDate(i.paidAt) : i.issueDate);
+  const paid = invoices.filter((i) => i.status === "PAID");
+  const paidMonth = paid.filter((i) => paidOn(i) >= monthStart).reduce((s, i) => s + Number(i.total), 0);
+  const paidLast = paid.filter((i) => paidOn(i) >= lastMonthStart && paidOn(i) < monthStart).reduce((s, i) => s + Number(i.total), 0);
   const errorsWeek = owner ? ((await sb.from("AppError").select("id", { count: "exact", head: true }).gte("at", todayUTC(-7).toISOString())).count ?? 0) : 0;
-  const unbilled = must(r8, "unbilled") as unknown as { serviceTypeId: string | null; location: { clientId: string | null } }[];
-  const monthHours = must(r9, "labor") as unknown as { clockIn: string; clockOut: string; user: Pick<Profile, "hourlyRate"> }[];
+  const unbilled = (must(r8, "unbilled") as unknown as { locationId: string; serviceTypeId: string | null; location: { clientId: string | null } }[]).filter((a) => inLoc(a.locationId));
   const low = stock.filter((s) => s.quantity <= s.supply.reorderAt);
   const unassigned = jobs.filter((j) => !j.userId).length;
   const rate = await rateBook();
   const unbilledAmt = unbilled.reduce((s, a) => s + (rate(a.location.clientId, a.serviceTypeId) ?? 0), 0);
   const unpriced = unbilled.filter((a) => rate(a.location.clientId, a.serviceTypeId) == null).length;
-  const laborMonth = monthHours.reduce((s, e) => s + hoursBetween(e.clockIn, e.clockOut) * Number(e.user.hourlyRate), 0);
+
+  // Labour with overtime at 1.5x (same maths as payroll), this month against last month.
+  const labor = r9 ? (must(r9, "labor") as Labor[]) : [];
+  const gross = (list: Labor[]) => computePayroll(list, false).reduce((s, r) => s + r.gross, 0);
+  const laborMonth = gross(labor.filter((e) => localDate(e.clockIn) >= monthStart));
+  const laborLast = gross(labor.filter((e) => localDate(e.clockIn) < monthStart && localDate(e.clockIn) >= lastMonthStart));
+  // Profit by client this month: what completed visits are worth, less the hours spent on them.
+  type Visit = { serviceTypeId: string | null; location: { clientId: string | null; client: { name: string } | null }; timeEntry: { clockIn: string; clockOut: string | null; user: { hourlyRate: number } } | { clockIn: string; clockOut: string | null; user: { hourlyRate: number } }[] | null };
+  const byClient = new Map<string, { name: string; visits: number; revenue: number; labor: number }>();
+  for (const v of r10 ? (must(r10, "visits") as unknown as Visit[]) : []) {
+    if (!v.location.clientId) continue;
+    const row = byClient.get(v.location.clientId) ?? { name: v.location.client?.name ?? "Client", visits: 0, revenue: 0, labor: 0 };
+    const te = Array.isArray(v.timeEntry) ? v.timeEntry[0] : v.timeEntry;
+    row.visits++; row.revenue += rate(v.location.clientId, v.serviceTypeId) ?? 0;
+    if (te) row.labor += hoursBetween(te.clockIn, te.clockOut) * Number(te.user.hourlyRate);
+    byClient.set(v.location.clientId, row);
+  }
+  const profit = [...byClient.values()].sort((a, b) => (b.revenue - b.labor) - (a.revenue - a.labor));
+  const versus = (now: number, before: number) => (before ? `${now >= before ? "up" : "down"} from ${money(before)} last month` : "nothing last month");
 
   return (
     <div className="space-y-5">
@@ -151,18 +187,16 @@ async function ManagerDash({ owner }: { owner: boolean }) {
         <Stat label="Open issues" value={issues} tone={issues ? "amber" : "slate"} href="/issues" />
         <Stat label="Low stock" value={low.length} tone={low.length ? "red" : "slate"} href="/inventory" />
       </div>
-      {owner && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Stat label="Outstanding A/R" value={money(outstanding.total)} hint={`${outstanding.count} sent invoices`} tone="blue" href="/invoices" />
-          <Stat label="Paid this month" value={money(paidMonth)} tone="green" />
-          <Stat label="Ready to bill" value={money(unbilledAmt)} hint={unpriced ? `${unpriced} visit${unpriced === 1 ? " has" : "s have"} no price set` : `${unbilled.length} completed visits`} tone={unpriced ? "amber" : "slate"} href="/invoices/new" />
-          <Stat label="Labor this month" value={money(laborMonth)} hint={`${unapproved} entries to approve`} href="/payroll" />
-        </div>
-      )}
+      <div className={`grid grid-cols-2 gap-3 ${owner ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
+        <Stat label="Unpaid invoices" value={money(outstanding.total)} hint={`${outstanding.count} sent`} tone="blue" href="/invoices" />
+        <Stat label="Paid this month" value={money(paidMonth)} hint={versus(paidMonth, paidLast)} tone="green" href="/invoices" />
+        <Stat label="Ready to bill" value={money(unbilledAmt)} hint={unpriced ? `${unpriced} visit${unpriced === 1 ? " has" : "s have"} no price set` : `${unbilled.length} completed visits`} tone={unpriced ? "amber" : "slate"} href="/invoices/new" />
+        {owner && <Stat label="Labour this month" value={money(laborMonth)} hint={`${versus(laborMonth, laborLast)} · overtime at 1.5x`} href="/payroll" />}
+      </div>
       {errorsWeek > 0 && (
         <Link href="/activity?tab=errors" className="block rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{errorsWeek} app error{errorsWeek === 1 ? "" : "s"} in the last 7 days. See what happened →</Link>
       )}
-      {!owner && unapproved > 0 && (
+      {unapproved > 0 && (
         <Link href="/time" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><Clock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{unapproved} time entries waiting for approval →</Link>
       )}
 
@@ -206,6 +240,25 @@ async function ManagerDash({ owner }: { owner: boolean }) {
                   <div key={s.id} className="flex justify-between p-3 text-sm"><span>{s.supply.name} <span className="text-slate-500">· {s.depot.name}</span></span><span className="font-semibold text-red-600">{s.quantity} left</span></div>
                 ))}
               </div>
+            </div>
+          )}
+          {owner && profit.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between"><h2 className="h2">Profit by client (this month)</h2><Link href="/reports" className="text-sm underline underline-offset-2">Reports</Link></div>
+              <div className="card overflow-x-auto p-0">
+                <table className="tbl">
+                  <thead><tr><th>Client</th><th className="text-right">Visits</th><th className="text-right">Revenue</th><th className="text-right">Labour</th><th className="text-right">Profit</th></tr></thead>
+                  <tbody>
+                    {profit.slice(0, 8).map((r) => (
+                      <tr key={r.name}>
+                        <td className="font-medium">{r.name}</td><td className="text-right">{r.visits}</td><td className="text-right">{money(r.revenue)}</td><td className="text-right">{money(r.labor)}</td>
+                        <td className={`text-right font-semibold ${r.revenue - r.labor < 0 ? "text-red-600" : "text-emerald-600"}`}>{money(r.revenue - r.labor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="muted mt-1">Completed visits at each client&apos;s price, less hours at pay rate (before overtime).</p>
             </div>
           )}
           <details className="card">

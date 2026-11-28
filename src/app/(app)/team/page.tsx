@@ -29,7 +29,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ q
 
   return (
     <>
-      <PageHeader title="Team" subtitle={`${users.filter((u) => u.active).length} active · ${count("OWNER")} owner · ${count("MANAGER")} managers · ${count("STAFF")} staff`}
+      <PageHeader title="Team" subtitle={`${users.filter((u) => u.active).length} active · ${count("OWNER")} owner · ${count("MANAGER")} managers · ${count("TRAINER")} trainers · ${count("STAFF")} staff`}
         action={<Link href="/team/new" className="btn-primary"><UserPlus className="h-4 w-4" />Add employee</Link>} />
       {sp.removed && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Removed.</div>}
 
@@ -43,7 +43,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ q
         <button className="btn-secondary">Search</button>
       </form>
       <div className="mb-4 flex flex-wrap gap-1.5">
-        {[["", "All roles"], ["OWNER", "Owners"], ["MANAGER", "Managers"], ["STAFF", "Staff"]].map(([v, l]) => (
+        {[["", "All roles"], ["OWNER", "Owners"], ["MANAGER", "Managers"], ["TRAINER", "Trainers"], ["STAFF", "Staff"]].map(([v, l]) => (
           <Link key={v} href={href({ role: v || undefined })} className={`chip ${(sp.role ?? "") === v ? "bg-ink text-paper" : "bg-slate-100 text-slate-700"}`}>{l}</Link>
         ))}
         <span className="mx-1 w-px bg-slate-200" />
@@ -76,16 +76,17 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ q
 
       <section className="mt-8">
         <h2 className="h2 mb-2">Access levels</h2>
+        <p className="muted mb-2">&quot;In scope&quot; means the clients and locations picked on that person&apos;s page. With nothing picked, they are not limited.</p>
         <div className="card overflow-x-auto p-0">
           <table className="tbl">
-            <thead><tr><th>What they can do</th><th className="text-center">Staff</th><th className="text-center">Manager</th><th className="text-center">Owner</th></tr></thead>
+            <thead><tr><th>What they can do</th><th className="text-center">Staff</th><th className="text-center">Trainer</th><th className="text-center">Manager</th><th className="text-center">Owner</th></tr></thead>
             <tbody>
               {ACCESS_MATRIX.map((r) => (
                 <tr key={r.area}>
                   <td>{r.area}</td>
-                  {[r.staff, r.manager, r.owner].map((v, i) => (
+                  {[r.staff, r.trainer, r.manager, r.owner].map((v, i) => (
                     <td key={i} className="text-center">
-                      {v === true ? <Check className="mx-auto h-4 w-4" /> : v === false ? <Minus className="mx-auto h-4 w-4 text-slate-300" /> : <span className="text-xs text-slate-500">{v === "own" ? "their own" : "staff only"}</span>}
+                      {v === true ? <Check className="mx-auto h-4 w-4" /> : v === false ? <Minus className="mx-auto h-4 w-4 text-slate-300" /> : <span className="text-xs text-slate-500">{v}</span>}
                     </td>
                   ))}
                 </tr>

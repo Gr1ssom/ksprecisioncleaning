@@ -5,6 +5,8 @@ import { Empty, PageHeader, Stat } from "@/components/ui";
 import { editTime } from "@/app/actions/manage";
 import { APP_TZ, fmtDate, fmtTime, hoursBetween, todayUTC } from "@/lib/format";
 import { ApproveButton } from "./ApproveButton";
+import { scopeOf } from "@/lib/access";
+import { isLead } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,12 +23,15 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const user = await requireUser();
   const sp = await searchParams;
   const days = Number(sp.days ?? 14);
-  const mgr = user.role !== "STAFF";
+  const mgr = isLead(user.role);
+  const scope = mgr ? await scopeOf(user.id, user.role) : null;
   const sb = admin();
-  let eq = sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(location:Location(name))")
+  let eq = sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(locationId, location:Location(name))")
     .gte("clockIn", todayUTC(-days).toISOString()).order("clockIn", { ascending: false });
   if (!mgr) eq = eq.eq("userId", user.id); else if (sp.who) eq = eq.eq("userId", sp.who);
-  const entries = must(await eq, "time entries") as (TimeEntry & { user: Pick<Profile, "name">; assignment: (Pick<Assignment, "id"> & { location: Pick<Location, "name"> }) | null })[];
+  // A limited manager sees hours for jobs at their locations only.
+  const entries = (must(await eq, "time entries") as (TimeEntry & { user: Pick<Profile, "name">; assignment: (Pick<Assignment, "locationId"> & { location: Pick<Location, "name"> }) | null })[])
+    .filter((e) => !scope || (!!e.assignment && scope.locationIds.includes(e.assignment.locationId)));
   const total = entries.reduce((s, e) => s + hoursBetween(e.clockIn, e.clockOut), 0);
   const pending = entries.filter((e) => !e.approved && e.clockOut);
   const staff = mgr ? (must(await sb.from("User").select("id, name").eq("active", true).order("name"), "team") as Pick<Profile, "id" | "name">[]) : [];
