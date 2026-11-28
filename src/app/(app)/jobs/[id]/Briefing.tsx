@@ -1,21 +1,16 @@
 "use client";
-import { useState, useTransition } from "react";
 import { BellRing } from "lucide-react";
-import { ackJobBriefing } from "@/app/actions/field";
 
 type NewSop = { id: string; title: string; version: number; scope: string; steps: string[]; linkUrl: string | null; fileUrl: string | null; fileName: string | null };
 
 /**
  * Shown to the assigned person when they begin a job and something is new for them here:
  * SOPs added or changed, and tasks added to rooms. The room map stays locked until they acknowledge.
+ * Presentational: RoomMap owns the state so the acknowledgement also works without signal.
  */
-export function Briefing({ assignmentId, sops, rooms, firstVisit }: {
-  assignmentId: string; sops: NewSop[];
-  rooms: { id: string; name: string; labels: string[]; all: boolean }[];
-  firstVisit: boolean;
-}) {
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+export type BriefingData = { sops: NewSop[]; rooms: { id: string; name: string; labels: string[]; all: boolean }[]; firstVisit: boolean };
+
+export function Briefing({ sops, rooms, firstVisit, pending, onAck }: BriefingData & { pending: boolean; onAck: () => void }) {
   const tasks = rooms.reduce((n, r) => n + r.labels.length, 0);
   return (
     <section className="mb-5 rounded-lg border-2 border-amber-400 bg-amber-50 p-4 text-amber-900">
@@ -56,11 +51,7 @@ export function Briefing({ assignmentId, sops, rooms, firstVisit }: {
         </div>
       )}
 
-      {error && <p className="mt-2 text-sm font-semibold text-red-700">{error}</p>}
-      <button type="button" disabled={pending} className="btn-primary mt-4 w-full sm:w-auto"
-        onClick={() => start(async () => { const r = await ackJobBriefing(assignmentId); if (r.error) setError(r.error); })}>
-        {pending ? "Saving…" : "I've read these, start the job"}
-      </button>
+      <button type="button" disabled={pending} className="btn-primary mt-4 w-full sm:w-auto" onClick={onAck}>I&apos;ve read these, start the job</button>
     </section>
   );
 }

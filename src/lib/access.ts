@@ -55,6 +55,15 @@ export async function canOpenClient(user: Who, clientId: string | null | undefin
 export async function requireLocation(user: Who, locationId: string | null | undefined) {
   if (!(await canOpenLocation(user, locationId))) notFound();
 }
+/** For manager actions: stop with a plain message when a location is outside what they manage. */
+export async function assertLocation(user: Who, locationId: string | null | undefined) {
+  if (!(await locationManageable(user, locationId))) throw new Error("That location is outside the clients and locations you manage. Ask the owner.");
+}
+/** Same, starting from a job. */
+export async function assertJob(user: Who, assignmentId: string) {
+  const a = must(await admin().from("Assignment").select("locationId").eq("id", assignmentId).single(), "job") as { locationId: string };
+  await assertLocation(user, a.locationId);
+}
 /** For manager actions: is this location inside their scope? (Schedule doesn't count here.) */
 export async function locationManageable(user: Who, locationId: string | null | undefined) {
   return isLead(user.role) && locationInScope(await scopeOf(user.id, user.role), locationId);

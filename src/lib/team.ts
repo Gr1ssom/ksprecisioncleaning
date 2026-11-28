@@ -20,7 +20,7 @@ export const ROLE_INFO: Record<Role, { label: string; summary: string }> = {
 /** What each access level can do — shown on the Team page. */
 export const ACCESS_MATRIX: { area: string; staff: boolean | string; trainer: boolean | string; manager: boolean | string; owner: boolean }[] = [
   { area: "Check in, own jobs, room map, issues, hours", staff: true, trainer: true, manager: true, owner: true },
-  { area: "Claim open shifts", staff: true, trainer: true, manager: true, owner: true },
+  { area: "Ask for open shifts", staff: "in scope", trainer: "in scope", manager: true, owner: true },
   { area: "Locations and their SOPs", staff: "while scheduled", trainer: "in scope", manager: "in scope", owner: true },
   { area: "Site access notes (key box, alarm)", staff: "day of job", trainer: "day of job", manager: "in scope", owner: true },
   { area: "See everyone's schedule and room maps", staff: false, trainer: "in scope", manager: "in scope", owner: true },

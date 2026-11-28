@@ -36,8 +36,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   early through the Supabase MCP, rename the file to the version KSPC recorded (`list_migrations`)
   so the integration doesn't run it twice.
 - Multi-step writes that must be all-or-nothing are Postgres functions called with `.rpc()`
-  (`site_check_in`, `site_check_out`, `supply_pickup`, `adjust_stock`, `start_room`). Grant them to
-  `service_role` only.
+  (`site_check_in`, `site_check_out`, `supply_pickup`, `adjust_stock`, `start_room`, `shift_clock`,
+  `shift_break`). Grant them to `service_role` only.
 - Sign-in extras: "Forgot password?" emails a link to `/auth/confirm` → `/reset`; `/account` lets
   anyone change their password and turn on 2-step sign-in (TOTP). Anyone with a 2-step factor must
   reach `aal2` (`currentUser()` redirects to `/login/verify`).
@@ -66,6 +66,61 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   `fromLocalInput()`, local dates with `localDate()`, pay weeks with `payWeek()` (Mon–Sun, Chicago).
   Never use `new Date().getDate()`/`getDay()` for business dates.
 
+## Time, pay and alerts (Phase 2)
+- **Shift clock:** `Shift` is the working day (start/end), `Break` sits inside it. The day starts by
+  itself at the first pickup or site check-in (`ensure_shift`), or with "Start my day". Job time
+  (`TimeEntry`, one per job) sits inside shifts. All clock changes go through the RPCs
+  (`shift_clock`, `shift_break`, `site_check_in/out`, `start_room`, `supply_pickup`), each taking
+  `p_at` (when it happened on the phone).
+- **Paid time** comes only from `paidSpans()` in `src/lib/worktime.ts` (pure, tested): whole shifts
+  (plus job time outside a shift) when drive time is paid, otherwise job time only; unpaid breaks
+  come off; overtime over 40 h per `payWeek`. Payroll, Hours, dashboards all use it. Owner rules
+  live in the `Setting` table, read with `getRules()` (`src/lib/settings.ts`), edited in Settings.
+- **One person per job** (no crews for now). Staff can't check in on an open shift; they ask for it
+  (`ShiftClaim`) and a manager approves. Time off (`TimeOff`) and weekly `Availability` feed
+  `clashes()`, shown to managers on the job page.
+- **Offline:** field actions (check-in/out, ticks, room timers, shift clock, breaks) go through
+  `fieldOp()` (`src/lib/offline.ts`) → `/api/field` → `runFieldOp()` (`src/lib/fieldOps.ts`). Each
+  has an id (`FieldOp` table: applied once) and the phone's time (clamped to 7 days). New field
+  actions must be added there, not as plain server actions. The service worker keeps field pages
+  for offline use and is cleared on the sign-in page.
+- **Notifications:** `notify(userIds, {kind, title, body, url, dedupe})` (`src/lib/notify.ts`) writes
+  the in-app inbox (`/notifications`, the bell) and sends phone push (Web Push; keys made by the app
+  and kept in `AppSecret`, server only). It never throws. Scheduled alerts (reminders 30 min before,
+  "not checked in", 12-hour days) run from `/api/cron`, which `pg_cron` calls every 5 minutes with
+  a key stored only in the database; it does nothing until the owner saves the app address in
+  Settings (so preview databases stay quiet). Use a `dedupe` key for anything that can repeat.
+- Mileage = straight-line miles between a person's check-ins per day (`mileageByDay`), shown on
+  Payroll and in the CSV; say "straight-line", never claim it's driven distance.
+
+## Quality and clients (Phase 3)
+- **Inspections:** a manager scores each room of a job on its floor plan (`/jobs/[id]/inspect`):
+  `Inspection` (one per job, keeps `cleanerId`/`locationId` as on the day) + `InspectionRoom`
+  (PASS / TOUCH_UP / FAIL, note, photo). Scores and roll-ups come only from `src/lib/quality.ts`
+  (pure, tested): pass 100, touch-up 60, fail 0; ratings 5★ = 100, 1★ = 0; Reports shows them by
+  cleaner and location.
+- **Re-cleans:** `createFollowUp()` (`src/lib/followUps.ts`) makes a job at the same location with
+  `followUpOfId` / `inspectionId` / `issueId`, `noCharge = true` by default. `noCharge` visits are
+  never invoiced and earn $0 in reports; every unbilled-visit query filters them out.
+- **Client links without login:** `/r/<token>` (one visit report, `VisitReport.token`) and
+  `/c/<token>` (a client's portal, `Client.portalToken`, the owner can rotate it). They live in
+  `src/app/(public)` and are listed in `PUBLIC` in `src/middleware.ts`. Read them only through
+  `loadReport()` / `loadPortal()` (`src/lib/clientReports.ts`), which return that visit or client
+  and nothing else; photos as signed URLs. `submitFeedback` (`src/app/actions/public.ts`) is the one
+  action without `requireUser`: the token is its key. Ratings ≤ 2 open a CLIENT issue and alert managers.
+- **Email:** `src/lib/email.ts` sends through Resend only when `RESEND_API_KEY` and `EMAIL_FROM` are
+  set; otherwise screens offer "Copy link" / "Text link" (`ShareLink`) and say email isn't set up.
+  Visit reports go out after check-out (`afterCheckOut()` in `runFieldOp`) only for clients with
+  reports turned on; it never fails the check-out.
+- **Billing:** invoices are made only by the `bill_visits` RPC (invoice + visit links in one
+  transaction; refuses visits billed meanwhile). Lines come from `invoiceLines()` (`src/lib/billing.ts`).
+  On the 1st (Chicago) `/api/cron` makes one draft per client for visits before that month
+  (`createMonthlyDrafts`, claimed once per month in `BillingRun`); the Invoices page has the same
+  button. About hourly the cron marks SENT invoices PAID when Wave says so (`syncWavePaid`), audited as
+  `auto.*` (shown as "Automatic" on Activity).
+- **Job templates:** `Location.jobTemplate` (read with `parseTemplate()`): service, usual start/end,
+  usual cleaner, checklist, notes. New job fills in from it.
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call
@@ -84,8 +139,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   progress). Access notes (key box, alarm) show to field roles only on the day of their own job or
   while on site (`showAccessNotes()`), so a code can't be looked up afterwards. Keep this rule on any
   new screen that shows `accessNotes`.
-- Open shifts (jobs with no `userId`) are claimed by the worker (`claimShift`, first tap wins).
-  Nobody checks in on an open shift without claiming it; managers assign by editing the job.
+- Open shifts: people ask (`ShiftClaim`) and a manager approves (see Phase 2). Someone limited by
+  scope can only ask for shifts at their places, and a limited manager decides only their own.
 - Team management rules live in `src/lib/team.ts` (`canManage`, `assignableRoles`, `ACCESS_MATRIX`,
   shown on the Team page). Nobody changes their own access level, scope or login status; the
   last active owner can't be demoted, turned off or removed. "Remove" deletes only people with no
@@ -93,8 +148,9 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   payroll and job records stay intact.
 - Navigation lives in `src/lib/nav.ts`. Staff get a short flat list. Managers and the owner get nine
   sidebar entries; related pages share one entry and switch with tabs (`SectionTabs`, rendered by
-  the app layout): Clients | Locations | SOPs, Hours | Payroll, and More (Reports | Activity |
-  Issues | Settings | My account). A new page goes into the section it belongs to, with the lowest
+  the app layout): Clients | Locations | SOPs, Hours | Requests | Time off | Payroll, and More
+  (Reports | Activity | Issues | Alerts | Settings | My account). The bell (unread alerts) sits in
+  the phone top bar and the sidebar footer. A new page goes into the section it belongs to, with the lowest
   role that may see it, and the page itself must call `requireUser` with that same role. Add a new
   top-level entry only when nothing fits.
 
@@ -133,15 +189,17 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   geocoded from the address on save (`src/lib/geocode.ts`), best effort.
 
 ## Acknowledging what is new on a job
-- When the assigned person begins a job (checked in), anything new for them at that site must be
-  acknowledged before the room map unlocks: SOPs added or changed (`SopAck` per version) and tasks
-  added to rooms (`Briefing` panel, `ackJobBriefing`, one `JobBriefing` row per job and person).
+- When the assigned person begins a job, anything new for them at that site must be acknowledged
+  before the room map unlocks: SOPs added or changed (`SopAck` per version) and tasks added to rooms
+  (`Briefing` panel inside `RoomMap`, field op `ackBriefing`, one `JobBriefing` row per job and person).
 - Each room asks again when they start it: tasks they have not acknowledged for that room
-  (`TaskAck` per person, room and label) are listed, and "Got it, start this room" records them.
-  On a first visit that is every task; afterwards only what was added. Removing a task asks nothing.
-- The server enforces both (`roomGate` in `actions/field.ts`); the UI only mirrors it. Rules are in
-  `src/lib/briefingRules.ts`, loading in `src/lib/briefing.ts`. Managers helping on someone else's
-  job are not held up.
+  (`TaskAck` per person, room and label) are listed, and "Got it, start this room" sends
+  `startRoom` with `ack: true`. On a first visit that is every task; afterwards only what was
+  added. Removing a task asks nothing.
+- Both are field ops, so they work offline and replay in order. The server enforces them on
+  `startRoom` (`roomGate` in `src/lib/fieldOps.ts`); the UI mirrors it with local state. Rules are
+  in `src/lib/briefingRules.ts`, loading in `src/lib/briefing.ts`. Managers helping on someone
+  else's job are not held up.
 - The job's room map is also the report: per room it shows start and stop times, time against usual,
   task ticks with their time, and when tasks were acknowledged (`RoomLog`, "Room report" table).
 

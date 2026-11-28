@@ -19,7 +19,7 @@ export default async function NewInvoice({ searchParams }: { searchParams: Promi
   const clientId = clients.some((c) => c.id === sp.clientId) ? sp.clientId : clients[0]?.id;
   const visits = ((clientId
     ? must(await sb.from("Assignment").select("*, location:Location!inner(*), user:User!Assignment_userId_fkey(name), serviceType:ServiceType(*)")
-        .eq("status", "COMPLETED").is("invoiceId", null).eq("location.clientId", clientId).order("date"), "visits")
+        .eq("status", "COMPLETED").is("invoiceId", null).eq("noCharge", false).eq("location.clientId", clientId).order("date"), "visits")
     : [] as unknown[]) as (Assignment & { location: Location; user: Pick<Profile, "name"> | null; serviceType: ServiceType | null })[])
     .filter((v) => !scope || scope.locationIds.includes(v.locationId));
   const rate = await rateBook();
