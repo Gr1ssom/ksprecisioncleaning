@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { admin, must } from "@/lib/supabase/server";
 import { isLowRating } from "@/lib/quality";
-import { leads, notify } from "@/lib/notify";
+import { leads, leadsForClient, notify } from "@/lib/notify";
 import { today } from "@/lib/format";
 import { REQUESTS_PER_DAY, canMove, parseRequest, type RequestStatus } from "@/lib/clientRequestRules";
 import { bookRequest, loadRequest } from "@/lib/requestBooking";
@@ -58,7 +58,7 @@ export async function submitRequest(token: string, form: FormData) {
   const recent = (await sb.from("ClientRequest").select("id", { count: "exact", head: true }).eq("clientId", c.id).gte("createdAt", since)).count ?? 0;
   if (recent >= REQUESTS_PER_DAY) redirect(`/c/${token}?error=${encodeURIComponent("You've sent several requests today. We'll be in touch; call us if it's urgent.")}#ask`);
   const row = must(await sb.from("ClientRequest").insert({ clientId: c.id, ...parsed.value }).select("id").single(), "save request") as { id: string };
-  await notify(await leads("both"), {
+  await notify(await leadsForClient(c.id), {
     kind: "request", title: `${parsed.value.kind === "QUOTE" ? "Quote request" : "Visit request"}: ${c.name}`,
     body: parsed.value.details?.slice(0, 140) ?? (parsed.value.preferredDate ? `For ${parsed.value.preferredDate}` : "From the client portal."),
     url: "/requests", dedupe: `request:${row.id}`,
@@ -78,6 +78,6 @@ export async function answerQuote(token: string, requestId: string, accept: bool
     redirect(`/c/${token}?booked=1#requests`);
   }
   must(await admin().from("ClientRequest").update({ status: "DECLINED", answeredAt: new Date().toISOString() }).eq("id", r.id).eq("status", "QUOTED"), "decline quote");
-  await notify(await leads("both"), { kind: "request", title: `Quote declined: ${c.name}`, body: r.details?.slice(0, 140) ?? null, url: "/requests", dedupe: `request-declined:${r.id}` });
+  await notify(await leadsForClient(c.id), { kind: "request", title: `Quote declined: ${c.name}`, body: r.details?.slice(0, 140) ?? null, url: "/requests", dedupe: `request-declined:${r.id}` });
   redirect(`/c/${token}?declined=1#requests`);
 }

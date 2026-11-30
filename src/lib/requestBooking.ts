@@ -1,7 +1,7 @@
 import "server-only";
 import { admin, must } from "./supabase/server";
 import { audit } from "./audit";
-import { leads, notify } from "./notify";
+import { leadsForClient, notify } from "./notify";
 import { bookVisit } from "./booking";
 import { money } from "./format";
 import { priceAction } from "./clientRequestRules";
@@ -63,7 +63,7 @@ export async function bookRequest(r: RequestRow, by: { userId: string | null; vi
   await audit(by.userId ? { id: by.userId } : null, "request.book", "ClientRequest", r.id,
     `${r.client.name}: request booked ${by.via === "client" ? "by the client accepting the quote" : "by a manager"} (${b.summary})`);
   const url = b.assignmentId ? `/jobs/${b.assignmentId}` : b.seriesId ? `/jobs/series/${b.seriesId}` : "/requests";
-  await notify((await leads("both")).filter((id) => id !== by.userId), {
+  await notify((await leadsForClient(r.clientId)).filter((id) => id !== by.userId), {
     kind: "request", title: by.via === "client" ? `Quote accepted: ${r.client.name}` : `Request booked: ${r.client.name}`,
     body: `${b.summary}.${priceNote}`, url, dedupe: `request-booked:${r.id}`,
   });
