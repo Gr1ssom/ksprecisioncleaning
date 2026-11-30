@@ -20,6 +20,8 @@ import type { Assignment, Profile, TaskDef } from "@/lib/types";
 import { getRules, setSettings } from "@/lib/settings";
 import { saveSeries } from "./plan";
 import { reorderCheck } from "@/lib/purchasing";
+import { trainedFor, trainingProblem } from "@/lib/training";
+import { parseQuiz } from "@/lib/trainingRules";
 import type { Rules } from "@/lib/worktime";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
@@ -59,6 +61,10 @@ export async function saveAssignment(form: FormData) {
     const who = must(await sb.from("User").select("name, role").eq("id", data.userId).single(), "team member") as Pick<Profile, "name" | "role">;
     if (!locationInScope(await scopeOf(data.userId, who.role), data.locationId))
       redirect(`${backTo}?error=${encodeURIComponent(`${who.name} is limited to other locations. Pick someone else, or change their limit on the Team page.`)}`);
+    // Sign-offs (when the owner requires them) only stop a new person or a new place, not edits to an existing job.
+    const prev = id ? must(await sb.from("Assignment").select("userId, locationId").eq("id", id).single(), "job") as { userId: string | null; locationId: string } : null;
+    const untrained = !prev || prev.userId !== data.userId || prev.locationId !== data.locationId ? await trainingProblem(data.userId, data.locationId) : null;
+    if (untrained) redirect(`${backTo}?error=${encodeURIComponent(untrained)}`);
   }
   const taskLabels = lines(s(form, "tasks"));
   const loc = must(await sb.from("Location").select("name").eq("id", data.locationId).single(), "location") as { name: string };
@@ -87,7 +93,7 @@ export async function saveAssignment(form: FormData) {
   } else {
     // Tell the people who could take it: staff and trainers not limited away from this location.
     const field = must(await sb.from("User").select("id, role").eq("active", true).in("role", ["STAFF", "TRAINER"]), "staff") as { id: string; role: Role }[];
-    const staff = (await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), data.locationId) ? u : null)))).filter((u): u is { id: string; role: Role } => !!u);
+    const staff = await trainedFor((await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), data.locationId) ? u : null)))).filter((u): u is { id: string; role: Role } => !!u), data.locationId);
     await notify(staff.map((u) => u.id), { kind: "open_shift", title: `Open shift: ${loc.name}`, body: `${when}. Ask for it if you can take it.`, url: `/jobs/${made[0].id}` });
   }
   done("/jobs");
@@ -152,11 +158,13 @@ export async function saveSop(_: unknown, form: FormData): Promise<{ error?: str
   let filePath = keep ? prev?.filePath ?? null : null, fileName = keep ? prev?.fileName ?? null : null;
   const body = String(form.get("body") ?? "").trim();
   if (!body && !linkUrl && !filePath && !upload) return { error: "Add a Google Drive link, a file or typed steps so there is something to read." };
+  const quiz = parseQuiz(String(form.get("quiz") ?? ""));
+  if (!quiz.ok) return { error: `Quiz: ${quiz.error.slice(0, 1).toLowerCase()}${quiz.error.slice(1)}` };
   if (upload) {
     try { filePath = await uploadDoc(upload, "sops"); fileName = upload.name; }
     catch (e) { return { error: `${(e as Error).message}. Try again, or paste a Google Drive link instead.` }; }
   }
-  const data = { title, category: s(form, "category") ?? "General", body, linkUrl, filePath, fileName, ...target };
+  const data = { title, category: s(form, "category") ?? "General", body, linkUrl, filePath, fileName, quiz: quiz.quiz, ...target };
   if (id && prev) {
     // A new version asks everyone to read it again.
     must(await sb.from("Sop").update({ ...data, version: prev.version + 1, updatedAt: new Date().toISOString() }).eq("id", id), "save SOP");

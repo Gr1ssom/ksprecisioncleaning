@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { activeTab, itemActive, navFor, pagesFor, tabsFor } from "../src/lib/nav";
 
-const hrefs = (role: "STAFF" | "MANAGER" | "OWNER") => pagesFor(navFor(role)).map((p) => p.href);
+const hrefs = (role: "STAFF" | "TRAINER" | "MANAGER" | "OWNER") => pagesFor(navFor(role)).map((p) => p.href);
 
 describe("navigation", () => {
   it("gives the owner nine sidebar entries that still reach every page", () => {
     expect(navFor("OWNER").map((i) => i.label)).toEqual(["Dashboard", "Check in", "Jobs", "Clients", "Hours", "Invoices", "Inventory", "Team", "More"]);
-    expect(hrefs("OWNER").sort()).toEqual(["/account", "/activity", "/checkin", "/clients", "/dashboard", "/inventory", "/inventory/orders", "/invoices", "/issues", "/jobs", "/jobs/route", "/jobs/series", "/locations", "/notifications", "/payroll", "/reports", "/reports/people", "/reports/trends", "/requests", "/settings", "/sops", "/team", "/time", "/timeoff"]);
+    expect(hrefs("OWNER").sort()).toEqual(["/account", "/activity", "/checkin", "/clients", "/dashboard", "/inventory", "/inventory/orders", "/invoices", "/issues", "/jobs", "/jobs/route", "/jobs/series", "/locations", "/notifications", "/payroll", "/reports", "/reports/people", "/reports/trends", "/requests", "/settings", "/sops", "/team", "/team/training", "/time", "/timeoff"]);
   });
   it("never links a role to a page above it", () => {
     expect(hrefs("MANAGER")).not.toContain("/payroll");
@@ -16,6 +16,8 @@ describe("navigation", () => {
     expect(hrefs("MANAGER")).not.toContain("/reports/people");
     expect(hrefs("MANAGER")).toContain("/inventory/orders");
     for (const h of ["/clients", "/invoices", "/inventory", "/team", "/settings", "/reports", "/payroll", "/activity", "/requests", "/jobs/series", "/inventory/orders"]) expect(hrefs("STAFF")).not.toContain(h);
+    expect(hrefs("STAFF")).not.toContain("/team/training");
+    expect(hrefs("TRAINER")).toContain("/team/training");
     expect(hrefs("STAFF")).toEqual(["/dashboard", "/checkin", "/jobs", "/locations", "/sops", "/issues", "/time", "/timeoff", "/notifications", "/account"]);
   });
   it("shows section tabs only where there is more than one page to switch between", () => {

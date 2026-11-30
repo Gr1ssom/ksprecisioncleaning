@@ -1,4 +1,7 @@
-import { scopeOf } from "@/lib/access";
+import { scopeOf, visibleClientIds, visibleLocationIds } from "@/lib/access";
+import { serviceTypes } from "@/lib/pricing";
+import { baseUrl, emailConfigured } from "@/lib/email";
+import { ClientRequests, type RequestView } from "./ClientRequests";
 import Link from "next/link";
 import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
@@ -10,7 +13,7 @@ import type { Assignment, AvailabilityRow, Profile, ShiftClaim, TimeOff } from "
 export const dynamic = "force-dynamic";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export default async function Requests({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function Requests({ searchParams }: { searchParams: Promise<{ error?: string; saved?: string; quoted?: string }> }) {
   const me = await requireUser("MANAGER");
   const scope = await scopeOf(me.id, me.role);
   const sp = await searchParams;
@@ -23,6 +26,24 @@ export default async function Requests({ searchParams }: { searchParams: Promise
     sb.from("Assignment").select("id, date, userId").gte("date", today()).neq("status", "CANCELLED"),
   ]);
   const off = must(tr, "time off") as (TimeOff & { user: Pick<Profile, "name"> })[];
+  // Client requests from the portal (only clients this manager looks after).
+  const clientIds = await visibleClientIds(me);
+  let rq = sb.from("ClientRequest").select("*, client:Client(name), location:Location(name), serviceType:ServiceType(name)")
+    .or(`status.in.(NEW,QUOTED),createdAt.gte.${new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 19)}Z`).order("createdAt", { ascending: false }).limit(60);
+  if (clientIds) rq = rq.in("clientId", clientIds);
+  const reqRows = must(await rq, "client requests") as RequestView[];
+  const reqClients = [...new Set(reqRows.map((r) => r.clientId))];
+  const locIds = await visibleLocationIds(me);
+  const [rl, rs, rr, rc, base] = await Promise.all([
+    reqClients.length ? sb.from("Location").select("id, name, clientId").eq("active", true).in("clientId", reqClients).order("name") : null,
+    serviceTypes(),
+    reqClients.length ? sb.from("ClientRate").select("clientId, serviceTypeId, price").in("clientId", reqClients) : null,
+    reqClients.length ? sb.from("Client").select("id, portalToken").in("id", reqClients) : null,
+    baseUrl(),
+  ]);
+  const reqLocations = (rl ? (must(rl, "locations") as { id: string; name: string; clientId: string }[]) : []).filter((l) => !locIds || locIds.includes(l.id));
+  const prices = Object.fromEntries((rr ? (must(rr, "prices") as { clientId: string; serviceTypeId: string; price: number }[]) : []).map((p) => [`${p.clientId}|${p.serviceTypeId}`, Number(p.price)]));
+  const portal = Object.fromEntries((rc ? (must(rc, "clients") as { id: string; portalToken: string }[]) : []).map((c) => [c.id, `${base}/c/${c.portalToken}`]));
   // A limited manager decides shift requests only for their locations.
   const claims = (must(cr, "shift requests") as (ShiftClaim & { user: Pick<Profile, "name">; job: Assignment & { location: { name: string } } })[])
     .filter((c) => !scope || scope.locationIds.includes(c.job.locationId));
@@ -35,8 +56,11 @@ export default async function Requests({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHeader title="Requests" subtitle="Time off and open shifts waiting for a decision." />
+      <PageHeader title="Requests" subtitle="Client requests, time off and open shifts waiting for a decision." />
       {sp.error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{sp.error}</div>}
+      {sp.saved && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Saved.</div>}
+      {sp.quoted && !sp.error && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Quote sent.{emailConfigured() ? " The client was emailed a link." : " Send the client their link below (email isn't set up)."}</div>}
+      <ClientRequests rows={reqRows} locations={reqLocations} services={rs.map((x) => ({ id: x.id, name: x.name }))} prices={prices} portal={portal} emailReady={emailConfigured()} quotedId={sp.quoted} />
       <div className="grid gap-5 lg:grid-cols-2">
         <section>
           <h2 className="h2 mb-2">Time off to decide</h2>

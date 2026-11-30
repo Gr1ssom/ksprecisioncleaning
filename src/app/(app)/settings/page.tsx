@@ -2,6 +2,11 @@ import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
 import { addRoomTypeTask, saveRules, saveServiceType, updateRoomTypeTask } from "@/app/actions/manage";
+import { moveOnboardingStep, saveOnboardingStep, saveTrainingRule, setOnboardingStepActive } from "@/app/actions/training";
+import { getTrainingRule } from "@/lib/training";
+import { TRAINING_RULES } from "@/lib/trainingRules";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import type { OnboardingStep } from "@/lib/types";
 import { getRules, getSetting } from "@/lib/settings";
 import { headers } from "next/headers";
 import type { RoomTypeTask, ServiceType } from "@/lib/types";
@@ -26,15 +31,20 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const me = await requireUser("MANAGER");
   const sp = await searchParams;
   const owner = me.role === "OWNER";
-  const [rules, appUrl, h] = await Promise.all([getRules(), getSetting<string>("appUrl"), headers()]);
+  const [rules, appUrl, h, trainingRule] = await Promise.all([getRules(), getSetting<string>("appUrl"), headers(), getTrainingRule()]);
   const here = `https://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const sb = admin();
-  const [tr, rr, sr, ar] = await Promise.all([
+  const [tr, rr, sr, ar, or, odr] = await Promise.all([
     sb.from("RoomTypeTask").select("*").order("roomType").order("sortOrder"),
     sb.from("Room").select("type"),
     sb.from("ServiceType").select("*").order("sortOrder").order("name"),
     sb.from("Assignment").select("serviceTypeId"),
+    sb.from("OnboardingStep").select("*").order("sortOrder"),
+    sb.from("OnboardingDone").select("stepId"),
   ]);
+  const steps = must(or, "onboarding steps") as OnboardingStep[];
+  const doneCount = (id: string) => (must(odr, "onboarding") as { stepId: string }[]).filter((d) => d.stepId === id).length;
+  const liveSteps = steps.filter((x) => x.active);
   const tasks = must(tr, "room tasks") as RoomTypeTask[];
   const roomTypes = must(rr, "rooms") as { type: string }[];
   const services = must(sr, "services") as ServiceType[];
@@ -96,6 +106,67 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <p className="text-xs text-slate-500">Overtime is always paid at 1.5× after 40 hours in a Mon–Sun week; the warning number only changes when you&apos;re warned.</p>
           {owner && <button className="btn-primary">Save</button>}
         </form>
+      </section>
+      <section id="training" className="mb-8 scroll-mt-20">
+        <h2 className="h2">Training sign-offs</h2>
+        <p className="muted mb-3">Trainers and managers sign staff off for each location on Team › Training.{!owner && " Only the owner can change this rule."}</p>
+        {sp.saved === "training" && <div className="mb-3 max-w-2xl rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Sign-off rule saved.</div>}
+        <form action={saveTrainingRule} className="card max-w-2xl space-y-2">
+          <fieldset disabled={!owner} className="space-y-2">
+            <legend className="sr-only">Sign-off rule</legend>
+            {TRAINING_RULES.map((r) => (
+              <label key={r.value} className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3">
+                <input type="radio" name="trainingRule" value={r.value} defaultChecked={trainingRule === r.value} className="mt-1 h-5 w-5" />
+                <span><span className="font-semibold">{r.label}</span><span className="block text-sm text-slate-600">{r.hint}</span></span>
+              </label>
+            ))}
+          </fieldset>
+          {owner && <button className="btn-primary">Save</button>}
+        </form>
+      </section>
+      <section id="onboarding" className="mb-8 scroll-mt-20">
+        <h2 className="h2">New-hire checklist</h2>
+        <p className="muted mb-3">The steps every new team member goes through. They tick them on their dashboard; you see progress on their Team page.</p>
+        {sp.saved === "onboarding" && <div className="mb-3 max-w-2xl rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Checklist saved.</div>}
+        <div className="card max-w-2xl divide-y divide-slate-100 p-0">
+          {liveSteps.length === 0 && <p className="p-3 text-sm text-slate-500">No steps yet. Add the first one below, like &ldquo;Uniform and ID badge&rdquo; or &ldquo;Shadow a shift with a trainer&rdquo;.</p>}
+          {liveSteps.map((x, i) => (
+            <div key={x.id} className="p-3">
+              <form action={saveOnboardingStep} className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <input type="hidden" name="id" value={x.id} />
+                <label className="sr-only" htmlFor={`os-t-${x.id}`}>Step</label>
+                <input id={`os-t-${x.id}`} name="title" defaultValue={x.title} className="input" required />
+                <label className="sr-only" htmlFor={`os-d-${x.id}`}>Detail</label>
+                <input id={`os-d-${x.id}`} name="detail" defaultValue={x.detail ?? ""} className="input" placeholder="Detail (optional)" />
+                <button className="btn-secondary">Save</button>
+              </form>
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span className="mr-auto">Step {i + 1} · done by {doneCount(x.id)}</span>
+                <form action={moveOnboardingStep.bind(null, x.id, -1)}><button className="btn-secondary" disabled={i === 0} aria-label={`Move ${x.title} up`}><ArrowUp className="h-4 w-4" /></button></form>
+                <form action={moveOnboardingStep.bind(null, x.id, 1)}><button className="btn-secondary" disabled={i === liveSteps.length - 1} aria-label={`Move ${x.title} down`}><ArrowDown className="h-4 w-4" /></button></form>
+                <form action={setOnboardingStepActive.bind(null, x.id, false)}><button className="btn-secondary">Remove</button></form>
+              </div>
+            </div>
+          ))}
+          <form action={saveOnboardingStep} className="grid gap-2 p-3 sm:grid-cols-[1fr_1fr_auto]">
+            <label className="sr-only" htmlFor="os-new">New step</label>
+            <input id="os-new" name="title" className="input" placeholder="New step" required />
+            <label className="sr-only" htmlFor="os-new-d">Detail</label>
+            <input id="os-new-d" name="detail" className="input" placeholder="Detail (optional)" />
+            <button className="btn-primary">Add</button>
+          </form>
+        </div>
+        {steps.some((x) => !x.active) && (
+          <details className="mt-2 max-w-2xl text-sm">
+            <summary className="flex min-h-11 cursor-pointer items-center text-slate-600">Removed steps ({steps.filter((x) => !x.active).length})</summary>
+            <ul className="card divide-y divide-slate-100 p-0">
+              {steps.filter((x) => !x.active).map((x) => (
+                <li key={x.id} className="flex items-center justify-between gap-2 px-3 py-1"><span>{x.title}</span>
+                  <form action={setOnboardingStepActive.bind(null, x.id, true)}><button className="btn-secondary">Put back</button></form></li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
       <section className="mb-8">
         <h2 className="h2">Service types</h2>

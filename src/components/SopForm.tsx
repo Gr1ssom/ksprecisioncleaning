@@ -2,9 +2,10 @@
 import { useActionState, useState } from "react";
 import { saveSop } from "@/app/actions/manage";
 import { SOP_FILE_ACCEPT, sopFileProblem } from "@/lib/sops";
+import { quizToText, readQuiz } from "@/lib/trainingRules";
 
 export type SopScopes = { clients: { id: string; name: string }[]; locations: { id: string; name: string }[] };
-type Existing = { id: string; title: string; category: string; body: string; linkUrl: string | null; fileName: string | null; filePath: string | null };
+type Existing = { id: string; title: string; category: string; body: string; linkUrl: string | null; fileName: string | null; filePath: string | null; quiz?: unknown };
 
 /**
  * Add or edit an SOP. It can be typed steps, a Google Drive (or any) link, an uploaded file, or a mix.
@@ -56,6 +57,16 @@ export function SopForm({ sop, scope = "", scopes, back }: { sop?: Existing; sco
         <label className="label" htmlFor={`b-${uid}`}>Or type the steps</label>
         <textarea id={`b-${uid}`} name="body" defaultValue={sop?.body} rows={5} className="input" placeholder="One step per line" />
       </div>
+      <details className="rounded-lg border border-slate-200 px-3" open={!!sop && readQuiz(sop.quiz).length > 0}>
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Quiz (optional)</summary>
+        <label className="sr-only" htmlFor={`q-${uid}`}>Quiz questions</label>
+        <textarea id={`q-${uid}`} name="quiz" defaultValue={sop ? quizToText(readQuiz(sop.quiz)) : ""} rows={7} className="input font-mono"
+          placeholder={"What colour cloth is for toilets?\n- Blue\n* Red\n- Green\n\nNext question…"} />
+        <p className="mb-3 mt-1 text-xs text-slate-500">
+          First line is the question, then one answer per line starting with -. Put * in front of the right answer. Leave a blank line between questions.
+          With a quiz, people mark the SOP read by passing it (80% right), and passing signs them off for it.
+        </p>
+      </details>
       {(fileError || state?.error) && <p className="text-sm text-red-600">{fileError ?? state?.error}</p>}
       <button className={sop ? "btn-secondary" : "btn-primary"} disabled={pending || !!fileError}>{pending ? "Saving…" : sop ? "Save as new version" : "Add"}</button>
       {sop && <p className="text-xs text-slate-500">Saving a new version asks everyone to read it again.</p>}

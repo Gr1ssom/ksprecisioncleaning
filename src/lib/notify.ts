@@ -2,6 +2,8 @@ import "server-only";
 import webpush from "web-push";
 import { admin, must } from "./supabase/server";
 import type { Role } from "./session";
+import { scopeOf } from "./access";
+import { clientInScope } from "./scopeRules";
 
 /**
  * Notifications: a row in the person's in-app inbox (the bell), plus a phone push to every device
@@ -77,6 +79,13 @@ export async function leads(who: "managers" | "owners" | "both" = "both") {
   // No managers yet: alerts go to the owners instead of nowhere.
   if (!rows.length && who === "managers") return leads("owners");
   return rows.map((r) => r.id);
+}
+
+/** Managers and owners who look after this client (scope), for client requests and quotes. */
+export async function leadsForClient(clientId: string) {
+  const rows = must(await admin().from("User").select("id, role").eq("active", true).in("role", ["MANAGER", "OWNER"]), "managers") as { id: string; role: Role }[];
+  const ok = await Promise.all(rows.map(async (r) => (clientInScope(await scopeOf(r.id, r.role), clientId) ? r.id : null)));
+  return ok.filter((x): x is string => !!x);
 }
 
 /** After stock goes down: tell managers about anything now at or below its reorder point. */

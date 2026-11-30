@@ -19,7 +19,7 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   it from data), `SUPABASE_SECRET_KEY` (server only, never `NEXT_PUBLIC_`), optional `WAVE_*`.
 - Scripts: `npm run dev`, `npm run build`, `npm run lint` (warnings fail), `npm run typecheck`,
   `npm test` (Vitest, `tests/`), `npm run e2e` (Playwright smoke test against a preview, see
-  `e2e/smoke.mjs`), `npm run create-owner`, `npm run demo:seed` (guarded, see below).
+  `e2e/smoke.mjs`; CI runs it on previews, see Phase 5), `npm run create-owner`, `npm run demo:seed` (guarded, see below).
 - CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build on every PR. Business
   rules (pay weeks, overtime, geofence, permissions, task filters, dates) get a unit test; keep pure
   logic in files without `server-only` (e.g. `src/lib/tasks.ts`) or test it through `computePayroll`-style
@@ -154,6 +154,36 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   room time vs usual, issues reported, quality and client rating per person. Charts are inline SVG
   (`WeekChart`), black and grey, one axis each, with a table view.
 
+## Clients and training (Phase 5)
+- **Client requests:** on their portal (`/c/<token>`) a client asks for a visit or a quote
+  (`ClientRequest`, `submitRequest`, max 5 a day, validated by `parseRequest()` in
+  `src/lib/clientRequestRules.ts`, pure, tested). Managers answer on Requests: "Send quote" (price,
+  date, repeat; emailed when email is set up, else a portal link to share), "Book now", or close.
+  The client accepts or declines a quote on the portal. Booking goes only through `bookRequest()`
+  (`src/lib/requestBooking.ts`): it claims the request first (no double booking), books through
+  `bookVisit()` (`src/lib/booking.ts`, template usual cleaner or an open shift; a repeat makes a
+  series), and sets the client's price only when they had none (`priceAction()`: never overwrites).
+- **Pay online:** unpaid invoices on the portal show "Pay" (Wave's invoice page, `viewUrl`). Wave
+  marks them paid; the hourly cron sync picks that up. No card data touches the app.
+- **Onboarding:** `OnboardingStep` (edited in Settings, removed = `active = false`) and
+  `OnboardingDone` per person. The hire ticks steps on their dashboard; managers (and trainers, for
+  staff) on Team and Training. Progress from `onboardingProgress()`.
+- **Training sign-offs:** `TrainingSignoff` per person and location (or SOP), by a trainer or
+  manager in scope (`/team/training`, the person's Team page); taken back = `revokedAt`, never
+  deleted. Owner setting `trainingRule` (Settings): off / prefer (default: "Who's free?" ranks
+  signed-off staff first) / require (staff can't be given, ask for, or be approved for a job at a
+  location they aren't signed off for; open-shift alerts skip them). Rules in
+  `src/lib/trainingRules.ts` (pure, tested); checks through `trainingProblem()` / `trainedFor()`
+  (`src/lib/training.ts`) on every path that puts a person on a job. Only STAFF are held to it.
+- **SOP quizzes:** `Sop.quiz` (typed in the SOP form as text, `parseQuiz()`), attempts in
+  `QuizAttempt`. Passing (80%, rounded up, `gradeQuiz()`) marks the SOP read for that version and
+  signs it off; an SOP with a quiz can't be marked read without passing.
+- **Browser smoke test:** `.github/workflows/e2e.yml` runs `e2e/smoke.mjs` against each successful
+  preview deployment, once the `E2E_PASSWORD` secret and test logins are added (it skips until then).
+  New pages go into `PAGES`/`MIN` there.
+- **Backups:** `docs/RUNBOOK.md` (what Supabase backs up, the monthly manual dump of the database
+  and the `media` bucket, restores, incidents).
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call
@@ -183,8 +213,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   sidebar entries; related pages share one entry and switch with tabs (`SectionTabs`, rendered by
   the app layout): Clients | Locations | SOPs, Hours | Requests | Time off | Payroll, and More
   (Reports | Activity | Issues | Alerts | Settings | My account). The bell (unread alerts) sits in
-  the phone top bar and the sidebar footer. Jobs (Schedule | Series | Route) and Inventory (Stock |
-  Orders) are sections for managers; More also has Trends and People for the owner. A new page goes into the section it belongs to, with the lowest
+  the phone top bar and the sidebar footer. Jobs (Schedule | Series | Route), Inventory (Stock |
+  Orders) and Team (Team | Training) are sections for managers; trainers get Training in their list; More also has Trends and People for the owner. A new page goes into the section it belongs to, with the lowest
   role that may see it, and the page itself must call `requireUser` with that same role. Add a new
   top-level entry only when nothing fits.
 

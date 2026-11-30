@@ -9,6 +9,8 @@ import { loadHours, type Estimate } from "./estimate";
 import { rankPeople, type Fit, type PersonDay } from "./schedule";
 import type { Availability, TimeOffRow } from "./worktime";
 import type { Role } from "./session";
+import { getTrainingRule, signedOffAt } from "./training";
+import { trainingFit } from "./trainingRules";
 
 export type JobDraft = { id?: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null };
 
@@ -31,12 +33,14 @@ export async function suggestPeople(job: JobDraft): Promise<{ fits: Fit[]; est: 
   const ids = people.map((p) => p.id);
   if (!ids.length) return { fits: [], est: null, hours: 0 };
   const site = must(loc, "location") as { latitude: number | null; longitude: number | null };
-  const [tr, ar, jr, worked] = await Promise.all([
+  const [tr, ar, jr, worked, rule, signed] = await Promise.all([
     sb.from("TimeOff").select("userId, startDate, endDate, status").in("userId", ids).lte("startDate", job.date).gte("endDate", job.date),
     sb.from("Availability").select("userId, weekday, available, startTime, endTime").in("userId", ids),
     sb.from("Assignment").select("id, userId, locationId, serviceTypeId, date, startTime, endTime, status, location:Location(latitude, longitude)")
       .in("userId", ids).gte("date", monday).lte("date", sunday).in("status", ["SCHEDULED", "IN_PROGRESS"]),
     weekHours(ids, job.date),
+    getTrainingRule(),
+    signedOffAt(ids, job.locationId),
   ]);
   type J = { id: string; userId: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null; status: string; location: { latitude: number | null; longitude: number | null } };
   const jobs = (must(jr, "jobs") as unknown as J[]).filter((j) => j.id !== job.id);
@@ -53,6 +57,7 @@ export async function suggestPeople(job: JobDraft): Promise<{ fits: Fit[]; est: 
       timeOff: timeOff.filter((t) => t.userId === p.id), availability: avail.filter((a) => a.userId === p.id),
       otherJobs: mine.filter((j) => j.date === job.date).map((j) => ({ ...j, lat: j.location.latitude, lng: j.location.longitude })),
       weekHours: (worked[p.id] ?? 0) + upcoming,
+      training: trainingFit(rule, p.role, signed.has(p.id)),
     };
   });
   const hours = loadHours(job, est);

@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, MapPin, CalendarDays, Building2, BookOpen, TriangleAlert, Clock, Package,
-  BarChart3, Handshake, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, type LucideIcon,
+  BarChart3, Handshake, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, type LucideIcon,
 } from "lucide-react";
 import { atLeast, isField, type Role } from "./session";
 
@@ -25,9 +25,10 @@ const account: NavLink = { href: "/account", label: "My account", icon: UserCog,
 const timeoff: NavLink = { href: "/timeoff", label: "Time off", icon: CalendarOff, min: "STAFF" };
 const requests: NavLink = { href: "/requests", label: "Requests", icon: Inbox, min: "MANAGER" };
 const alerts: NavLink = { href: "/notifications", label: "Alerts", icon: Bell, min: "STAFF" };
+const training: NavLink = { href: "/team/training", label: "Training", icon: GraduationCap, min: "TRAINER" };
 
 /** Staff and trainers work from a short flat list: the things they do on site. */
-const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true }, sops, issues, hours, timeoff, alerts, account];
+const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true }, sops, training, issues, hours, timeoff, alerts, account];
 
 /** Managers and the owner: related pages share one sidebar entry and switch with tabs. */
 const LEAD: NavItem[] = [
@@ -39,7 +40,7 @@ const LEAD: NavItem[] = [
     href: "/inventory", label: "Inventory", icon: Package, min: "MANAGER",
     tabs: [{ href: "/inventory", label: "Stock", icon: Package, min: "MANAGER" }, { href: "/inventory/orders", label: "Orders", icon: ShoppingCart, min: "MANAGER" }],
   },
-  { href: "/team", label: "Team", icon: Users, min: "MANAGER" },
+  { href: "/team", label: "Team", icon: Users, min: "MANAGER", tabs: [{ href: "/team", label: "Team", icon: Users, min: "MANAGER" }, training] },
   {
     href: "/reports", label: "More", icon: Ellipsis, min: "MANAGER",
     tabs: [

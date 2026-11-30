@@ -121,13 +121,22 @@ export type Portal = {
   upcoming: { id: string; date: string; startTime: string; location: string; service: string | null }[];
   past: { id: string; date: string; location: string; service: string | null; reportToken: string | null; rating: number | null }[];
   invoices: { id: string; number: string; issueDate: string; dueDate: string; total: number; status: string; viewUrl: string | null }[];
+  /** For the "Ask for a visit" form: this client's active locations and the services offered. */
+  locations: { id: string; name: string }[];
+  services: { id: string; name: string }[];
+  /** Their requests from the last 90 days (and any still open), newest first. */
+  requests: {
+    id: string; kind: string; status: string; createdAt: string; location: string | null; service: string | null;
+    preferredDate: string | null; details: string | null;
+    quotePrice: number | null; quoteDate: string | null; quoteTime: string | null; quoteNote: string | null; repeat: string;
+  }[];
 };
 
 /** A client's read-only portal, found by its token: their visits, reports and sent invoices only. */
 export async function loadPortal(token: string): Promise<Portal | null> {
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) return null;
   const sb = admin();
-  const c = must(await sb.from("Client").select("id, name, locations:Location(id)").eq("portalToken", token).maybeSingle(), "client") as { id: string; name: string; locations: { id: string }[] } | null;
+  const c = must(await sb.from("Client").select("id, name, locations:Location(id, name, active)").eq("portalToken", token).maybeSingle(), "client") as { id: string; name: string; locations: { id: string; name: string; active: boolean }[] } | null;
   if (!c) return null;
   const locIds = c.locations.map((l) => l.id);
   type Row = Pick<Assignment, "id" | "date" | "startTime" | "status"> & { location: { name: string }; serviceType: { name: string } | null; report: { token: string }[] | { token: string } | null; feedback: { rating: number }[] | { rating: number } | null };
@@ -139,7 +148,16 @@ export async function loadPortal(token: string): Promise<Portal | null> {
       .in("locationId", locIds).eq("status", "COMPLETED").gte("date", today(-180)).order("date", { ascending: false }).limit(60),
     sb.from("Invoice").select("id, number, issueDate, dueDate, total, status, waveViewUrl").eq("clientId", c.id).in("status", ["SENT", "PAID"]).order("issueDate", { ascending: false }).limit(36),
   ]) : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+  const [sv, rq] = await Promise.all([
+    sb.from("ServiceType").select("id, name").eq("active", true).order("sortOrder").order("name"),
+    sb.from("ClientRequest").select("id, kind, status, createdAt, preferredDate, details, quotePrice, quoteDate, quoteTime, quoteNote, repeat, location:Location(name), serviceType:ServiceType(name)")
+      .eq("clientId", c.id).or(`status.in.(NEW,QUOTED),createdAt.gte.${new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 19)}Z`).order("createdAt", { ascending: false }).limit(20),
+  ]);
+  type Req = Portal["requests"][number] & { location: { name: string } | null; serviceType: { name: string } | null };
   return {
+    locations: c.locations.filter((l) => l.active).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    services: must(sv, "services") as { id: string; name: string }[],
+    requests: (must(rq, "requests") as unknown as Req[]).map((r) => ({ ...r, location: r.location?.name ?? null, service: r.serviceType?.name ?? null, quotePrice: r.quotePrice == null ? null : Number(r.quotePrice) })),
     clientName: c.name,
     upcoming: (must(up, "upcoming visits") as unknown as Row[]).map((a) => ({ id: a.id, date: a.date, startTime: a.startTime, location: a.location.name, service: a.serviceType?.name ?? null })),
     past: (must(past, "past visits") as unknown as Row[]).map((a) => ({ id: a.id, date: a.date, location: a.location.name, service: a.serviceType?.name ?? null, reportToken: one(a.report)?.token ?? null, rating: one(a.feedback)?.rating ?? null })),

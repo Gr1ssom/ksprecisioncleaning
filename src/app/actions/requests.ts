@@ -9,6 +9,7 @@ import { fmtDate, today } from "@/lib/format";
 import type { Assignment, ShiftClaim, TimeOff } from "@/lib/types";
 import { locationManageable, scopeOf } from "@/lib/access";
 import { locationInScope } from "@/lib/scopeRules";
+import { trainingProblem } from "@/lib/training";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
 const refresh = () => revalidatePath("/", "layout");
@@ -23,6 +24,8 @@ export async function claimShift(assignmentId: string) {
   // People limited to certain places can only ask for shifts there.
   if (!locationInScope(await scopeOf(me.id, me.role), job.locationId)) redirect(`/jobs?error=${encodeURIComponent("That shift is at a location you aren't set up for. Ask your manager.")}`);
   if (job.userId || job.status !== "SCHEDULED") redirect(`/jobs/${assignmentId}?error=${encodeURIComponent("This shift was already taken.")}`);
+  const untrained = await trainingProblem(me.id, job.locationId);
+  if (untrained) redirect(`/jobs/${assignmentId}?error=${encodeURIComponent("You aren't signed off for this location yet. Ask a trainer or your manager to train you there first.")}`);
   const ins = await sb.from("ShiftClaim").insert({ assignmentId, userId: me.id });
   if (ins.error && ins.error.code !== "23505") throw ins.error; // 23505 = already asked
   await notify(await leads("both"), {
@@ -43,6 +46,8 @@ export async function decideClaim(claimId: string, approve: boolean) {
     if (c.job.userId) {
       redirect(`/jobs/${c.assignmentId}?error=${encodeURIComponent("Someone already has this shift.")}`);
     }
+    const untrained = await trainingProblem(c.userId, c.job.locationId);
+    if (untrained) redirect(`/requests?error=${encodeURIComponent(untrained)}`);
     // Only if still open (two managers approving at once can't both win).
     const up = must(await sb.from("Assignment").update({ userId: c.userId }).eq("id", c.assignmentId).is("userId", null).select("id"), "assign") as unknown[];
     if (!up.length) redirect(`/jobs/${c.assignmentId}?error=${encodeURIComponent("Someone already has this shift.")}`);

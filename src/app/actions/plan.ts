@@ -11,6 +11,7 @@ import { locationInScope } from "@/lib/scopeRules";
 import { describeSeries, patternFromChoice } from "@/lib/series";
 import { replanSeries, topUpSeries } from "@/lib/seriesJobs";
 import { reorderCheck } from "@/lib/purchasing";
+import { trainingProblem } from "@/lib/training";
 import type { JobSeries, Profile, PurchaseOrder } from "@/lib/types";
 import type { Role } from "@/lib/session";
 
@@ -24,7 +25,7 @@ async function personFits(userId: string | null, locationId: string) {
   const who = must(await admin().from("User").select("name, role, active").eq("id", userId).single(), "team member") as Pick<Profile, "name" | "role" | "active">;
   if (!who.active) return `${who.name}'s login is turned off. Pick someone else.`;
   if (!locationInScope(await scopeOf(userId, who.role as Role), locationId)) return `${who.name} is limited to other locations. Pick someone else, or change their limit on the Team page.`;
-  return null;
+  return trainingProblem(userId, locationId);
 }
 
 // ---------- Recurring series ----------

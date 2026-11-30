@@ -2,7 +2,10 @@
 import { redirect } from "next/navigation";
 import { admin, must } from "@/lib/supabase/server";
 import { isLowRating } from "@/lib/quality";
-import { leads, notify } from "@/lib/notify";
+import { leads, leadsForClient, notify } from "@/lib/notify";
+import { today } from "@/lib/format";
+import { REQUESTS_PER_DAY, canMove, parseRequest, type RequestStatus } from "@/lib/clientRequestRules";
+import { bookRequest, loadRequest } from "@/lib/requestBooking";
 
 /**
  * A client's rating of one visit, from the visit report page (no sign-in). The report token is the
@@ -34,4 +37,47 @@ export async function submitFeedback(token: string, form: FormData) {
     });
   }
   redirect(`/r/${token}?thanks=1`);
+}
+
+// ---------- Client portal: requests and quotes (no sign-in; the portal token is the key) ----------
+async function portalClient(token: string) {
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(token)) redirect("/");
+  const c = must(await admin().from("Client").select("id, name, locations:Location(id, active)").eq("portalToken", token).maybeSingle(), "client") as { id: string; name: string; locations: { id: string; active: boolean }[] } | null;
+  if (!c) redirect("/");
+  return c;
+}
+
+/** A client asks for a visit or a quote from their portal. Managers are told. */
+export async function submitRequest(token: string, form: FormData) {
+  const c = await portalClient(token);
+  const sb = admin();
+  const services = (must(await sb.from("ServiceType").select("id").eq("active", true), "services") as { id: string }[]).map((s) => s.id);
+  const parsed = parseRequest(Object.fromEntries(form.entries()), { locations: c.locations.filter((l) => l.active).map((l) => l.id), services, today: today() });
+  if (!parsed.ok) redirect(`/c/${token}?error=${encodeURIComponent(parsed.error)}#ask`);
+  const since = new Date(Date.now() - 86400_000).toISOString();
+  const recent = (await sb.from("ClientRequest").select("id", { count: "exact", head: true }).eq("clientId", c.id).gte("createdAt", since)).count ?? 0;
+  if (recent >= REQUESTS_PER_DAY) redirect(`/c/${token}?error=${encodeURIComponent("You've sent several requests today. We'll be in touch; call us if it's urgent.")}#ask`);
+  const row = must(await sb.from("ClientRequest").insert({ clientId: c.id, ...parsed.value }).select("id").single(), "save request") as { id: string };
+  await notify(await leadsForClient(c.id), {
+    kind: "request", title: `${parsed.value.kind === "QUOTE" ? "Quote request" : "Visit request"}: ${c.name}`,
+    body: parsed.value.details?.slice(0, 140) ?? (parsed.value.preferredDate ? `For ${parsed.value.preferredDate}` : "From the client portal."),
+    url: "/requests", dedupe: `request:${row.id}`,
+  });
+  redirect(`/c/${token}?requested=1#requests`);
+}
+
+/** The client accepts (books it) or declines a quote. */
+export async function answerQuote(token: string, requestId: string, accept: boolean) {
+  const c = await portalClient(token);
+  const r = await loadRequest(requestId);
+  if (!r || r.clientId !== c.id) redirect(`/c/${token}`);
+  if (!canMove(r.status as RequestStatus, accept ? "BOOKED" : "DECLINED", "client")) redirect(`/c/${token}?error=${encodeURIComponent("That quote was already answered or changed. Refresh to see the latest.")}#requests`);
+  if (accept) {
+    try { await bookRequest(r, { userId: null, via: "client" }); }
+    catch (e) { redirect(`/c/${token}?error=${encodeURIComponent(`${(e as Error).message} Please call us to book.`)}#requests`); }
+    redirect(`/c/${token}?booked=1#requests`);
+  }
+  must(await admin().from("ClientRequest").update({ status: "DECLINED", answeredAt: new Date().toISOString() }).eq("id", r.id).eq("status", "QUOTED"), "decline quote");
+  await notify(await leadsForClient(c.id), { kind: "request", title: `Quote declined: ${c.name}`, body: r.details?.slice(0, 140) ?? null, url: "/requests", dedupe: `request-declined:${r.id}` });
+  redirect(`/c/${token}?declined=1#requests`);
 }

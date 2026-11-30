@@ -17,6 +17,9 @@ import { Badge, Empty, FenceBadge, PageHeader, Stat } from "@/components/ui";
 import { APP_TZ, fmtDate, fmtDateTime, fmtTime, hoursBetween, localDate, money, today, todayUTC } from "@/lib/format";
 import { scopeOf } from "@/lib/access";
 import { isField, type Role } from "@/lib/session";
+import { getTrainingRule, loadTraining } from "@/lib/training";
+import { onboardingProgress } from "@/lib/trainingRules";
+import { Onboarding } from "../team/training/PersonTraining";
 import type { Scope } from "@/lib/scopeRules";
 
 export const dynamic = "force-dynamic";
@@ -44,19 +47,25 @@ async function StaffDash({ userId, role }: { userId: string; role: Role }) {
   const sb = admin();
   const scope = await scopeOf(userId, role);
   const J = "*, location:Location(name, address), serviceType:ServiceType(name)";
-  const [r1, r2, r3, r4, r5] = await Promise.all([
+  const [r1, r2, r3, r4, r5, training, rule] = await Promise.all([
     sb.from("Assignment").select(J).eq("userId", userId).eq("date", today()).neq("status", "CANCELLED").order("startTime"),
     sb.from("Assignment").select(J).eq("userId", userId).gt("date", today()).lte("date", today(7)).eq("status", "SCHEDULED").order("date").order("startTime"),
     sb.from("TimeEntry").select("*, assignment:Assignment(location:Location(name))").eq("userId", userId).is("clockOut", null).limit(1).maybeSingle(),
     weekHours([userId]),
     sb.from("Assignment").select(J).is("userId", null).gte("date", today()).eq("status", "SCHEDULED").order("date").order("startTime").limit(30),
+    loadTraining([userId]),
+    getTrainingRule(),
   ]);
+  const onboarding = onboardingProgress(training.steps, training.done.map((d) => d.stepId));
+  // When sign-offs are required, staff only see open shifts where they are signed off.
+  const signed = new Set(training.signoffs.map((x) => x.locationId));
+  const trained = (locationId: string) => rule !== "require" || role !== "STAFF" || signed.has(locationId);
   const jobs = must(r1, "jobs") as JobRow[];
   const upcoming = must(r2, "upcoming") as JobRow[];
   const active = must(r3, "clock") as (TimeEntry & { assignment: { location: Pick<Location, "name"> } | null }) | null;
 
   // Open shifts this person may ask for (inside their limit, if they have one).
-  const open = (must(r5, "open shifts") as JobRow[]).filter((j) => !scope || scope.locationIds.includes(j.locationId)).slice(0, 4);
+  const open = (must(r5, "open shifts") as JobRow[]).filter((j) => (!scope || scope.locationIds.includes(j.locationId)) && trained(j.locationId)).slice(0, 4);
   const hoursThisWeek = r4[userId] ?? 0;
   return (
     <div className="space-y-5">
@@ -72,6 +81,11 @@ async function StaffDash({ userId, role }: { userId: string; role: Role }) {
           <Link href="/checkin?mode=pickup" className="card text-center hover:border-brand-500"><Package className="mx-auto h-7 w-7" strokeWidth={1.5} /><div className="mt-2 text-sm font-semibold uppercase tracking-wider">Supply pickup</div></Link>
           <Link href="/checkin?mode=site" className="card text-center hover:border-brand-500"><MapPin className="mx-auto h-7 w-7" strokeWidth={1.5} /><div className="mt-2 text-sm font-semibold uppercase tracking-wider">Arrive at site</div></Link>
         </div>
+      )}
+      {onboarding.total > 0 && !onboarding.complete && (
+        <section id="onboarding" className="card scroll-mt-20">
+          <Onboarding userId={userId} steps={training.steps} done={training.done} canTick back="/dashboard#onboarding" title="Getting started" />
+        </section>
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Stat label="Jobs today" value={jobs.length} />
@@ -171,7 +185,9 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   const errorsWeek = owner ? ((await sb.from("AppError").select("id", { count: "exact", head: true }).gte("at", todayUTC(-7).toISOString())).count ?? 0) : 0;
   const unbilled = (must(r8, "unbilled") as unknown as { locationId: string; serviceTypeId: string | null; location: { clientId: string | null } }[]).filter((a) => inLoc(a.locationId));
   const shiftsOpen = must(r10, "shifts") as (Shift & { user: Pick<Profile, "name"> })[];
-  const requests = (r11.count ?? 0) + (r12.count ?? 0);
+  // New client requests from the portal (only clients this manager looks after).
+  const clientAsks = (must(await sb.from("ClientRequest").select("clientId").eq("status", "NEW"), "client requests") as { clientId: string }[]).filter((r) => inClient(r.clientId)).length;
+  const requests = (r11.count ?? 0) + (r12.count ?? 0) + clientAsks;
   const unapprovedAll = unapproved + (r13.count ?? 0);
   const ahead = (must(r14, "upcoming") as { userId: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null }[]).filter((a) => inLoc(a.locationId));
   // Job length from history feeds the week's load (overtime warning and overbooked days).
@@ -239,7 +255,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
         <Link href="/time" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><Clock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{unapprovedAll} time entries waiting for approval →</Link>
       )}
       {requests > 0 && (
-        <Link href="/requests" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CalendarClock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{requests} request{requests === 1 ? "" : "s"} for time off or open shifts to decide →</Link>
+        <Link href="/requests" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CalendarClock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{requests} request{requests === 1 ? "" : "s"} to decide{clientAsks ? ` (${clientAsks} from clients)` : ""} →</Link>
       )}
       {drafts.map((o) => (
         <Link key={o.id} href="/inventory/orders" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><ShoppingCart className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Draft order {o.number} for {o.depot.name}: {o.lines.length} item{o.lines.length === 1 ? "" : "s"} to review and order →</Link>
