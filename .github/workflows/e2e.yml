@@ -1,0 +1,62 @@
+name: Browser smoke test
+
+# Runs when Vercel reports a finished preview deployment, against that preview: signs in as each
+# test login, opens every page, and checks phone tap targets and sideways scrolling (e2e/smoke.mjs).
+# It does nothing until these repository secrets are added (Settings > Secrets and variables > Actions):
+#   E2E_PASSWORD        password shared by the test logins (required)
+#   E2E_STAFF, E2E_MANAGER, E2E_OWNER, E2E_TRAINER   test login emails (default: the demo @ks.test ones)
+#   E2E_BYPASS          Vercel "Protection Bypass for Automation" secret, if previews are protected
+#   E2E_PORTAL          a test client's portal token, to check the client portal too
+# Use test-only logins: never a real person's password.
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Preview address (https://…vercel.app)
+        required: true
+
+concurrency:
+  group: e2e-${{ github.event.deployment.sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Smoke test the preview
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment != 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_BASE: ${{ github.event.inputs.url || github.event.deployment_status.environment_url || github.event.deployment_status.target_url }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_STAFF: ${{ secrets.E2E_STAFF }}
+      E2E_MANAGER: ${{ secrets.E2E_MANAGER }}
+      E2E_OWNER: ${{ secrets.E2E_OWNER }}
+      E2E_TRAINER: ${{ secrets.E2E_TRAINER }}
+      E2E_BYPASS: ${{ secrets.E2E_BYPASS }}
+      E2E_PORTAL: ${{ secrets.E2E_PORTAL }}
+    steps:
+      - name: Check the test logins are set up
+        id: ready
+        run: |
+          if [ -z "$E2E_PASSWORD" ]; then
+            echo "::notice::Skipped: add the E2E_PASSWORD secret (and test logins) to run the browser smoke test."
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.run == 'yes'
+        with:
+          ref: ${{ github.event.deployment.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.run == 'yes'
+        with:
+          node-version: 22
+      - name: Install Playwright and Chromium
+        if: steps.ready.outputs.run == 'yes'
+        run: npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
+      - name: Smoke test
+        if: steps.ready.outputs.run == 'yes'
+        run: npm run e2e

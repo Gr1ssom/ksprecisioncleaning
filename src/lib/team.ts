@@ -25,6 +25,7 @@ export const ACCESS_MATRIX: { area: string; staff: boolean | string; trainer: bo
   { area: "Site access notes (key box, alarm)", staff: "day of job", trainer: "day of job", manager: "in scope", owner: true },
   { area: "See everyone's schedule and room maps", staff: false, trainer: "in scope", manager: "in scope", owner: true },
   { area: "Write and edit SOPs", staff: false, trainer: "in scope", manager: "in scope", owner: true },
+  { area: "Sign people off (training)", staff: false, trainer: "in scope", manager: "in scope", owner: true },
   { area: "Schedule and assign jobs", staff: false, trainer: false, manager: "in scope", owner: true },
   { area: "Floor plans, room tasks, inventory", staff: false, trainer: false, manager: true, owner: true },
   { area: "Approve and edit time", staff: false, trainer: false, manager: "in scope", owner: true },
