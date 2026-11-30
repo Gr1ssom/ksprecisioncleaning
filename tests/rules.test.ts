@@ -41,8 +41,8 @@ describe("team permissions", () => {
     expect(canManage(mgr, mgr)).toBe(false);
   });
   it("staff manage no one", () => expect(canManage(staff, { id: "s2", role: "STAFF" })).toBe(false));
-  it("managers can only grant Staff", () => {
-    expect(assignableRoles(mgr)).toEqual(["STAFF"]);
+  it("managers can only grant Staff and Trainer, never Manager or Owner", () => {
+    expect(assignableRoles(mgr)).toEqual(["STAFF", "TRAINER"]);
     expect(assignableRoles(owner)).toContain("OWNER");
   });
 });

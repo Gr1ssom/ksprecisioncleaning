@@ -5,6 +5,9 @@ import { notifyLowStock } from "./notify";
 import { afterCheckOut } from "./clientReports";
 import type { Profile } from "./types";
 import type { Assignment, Location, SupplyDepot } from "./types";
+import { canWorkJob } from "./access";
+import { jobBriefing, unackedRoomTasks } from "./briefing";
+import { needsBriefing } from "./briefingRules";
 
 /**
  * Field actions shared by the server actions (online) and /api/field (replaying actions a phone
@@ -14,7 +17,8 @@ export type Geo = { lat: number | null; lng: number | null; acc: number | null }
 export type FieldOp =
   | { op: "checkIn"; assignmentId: string; geo: Geo; note?: string | null }
   | { op: "checkOut"; assignmentId: string; geo: Geo; note?: string | null }
-  | { op: "startRoom"; assignmentId: string; roomId: string }
+  | { op: "startRoom"; assignmentId: string; roomId: string; /** "Got it": acknowledges this room's new tasks. */ ack?: boolean }
+  | { op: "ackBriefing"; assignmentId: string }
   | { op: "stopRoom"; assignmentId: string }
   | { op: "setRoomTask"; assignmentId: string; roomId: string; label: string; done: boolean }
   | { op: "finishRoom"; assignmentId: string; roomId: string; labels: string[] }
@@ -22,11 +26,27 @@ export type FieldOp =
   | { op: "clock"; on: boolean; geo: Geo }
   | { op: "break"; on: boolean };
 
-/** Load a job the person may work on (staff: only their own). */
+/** Load a job the person may work on: their own, or (managers) any job at a location they manage. */
 export async function jobFor(user: Profile, assignmentId: string) {
   const a = must(await admin().from("Assignment").select("*, location:Location(*)").eq("id", assignmentId).single(), "job") as Assignment & { location: Location };
-  if (user.role === "STAFF" && a.userId !== user.id) throw new FieldError("This job isn't assigned to you. Ask your manager.");
+  if (!(await canWorkJob(user, a))) throw new FieldError("This job isn't assigned to you. Ask your manager.");
   return a;
+}
+
+/**
+ * Before the assigned person works a room: what's new for the job must be acknowledged, and so must
+ * any task in this room they haven't seen ("Got it, start this room" sends ack). Managers helping
+ * on someone else's job are not held up.
+ */
+async function roomGate(a: Assignment & { location: Location }, userId: string, roomId: string, ack: boolean, atIso: string) {
+  if (a.userId !== userId) return;
+  const sb = admin();
+  const done = must(await sb.from("JobBriefing").select("id").match({ assignmentId: a.id, userId }).maybeSingle(), "briefing");
+  if (!done && needsBriefing({ acked: false, ...(await jobBriefing(a, a.location.clientId, userId)) })) throw new FieldError("Read and acknowledge what's new for this job first.");
+  const fresh = await unackedRoomTasks(roomId, a.serviceTypeId, userId);
+  if (!fresh.length) return;
+  if (!ack) throw new FieldError("This room has tasks you haven't seen yet. Open the room and acknowledge them first.");
+  must(await sb.from("TaskAck").upsert(fresh.map((label) => ({ userId, roomId, label, assignmentId: a.id, ackedAt: atIso })), { onConflict: "userId,roomId,label", ignoreDuplicates: true }), "save acknowledgement");
 }
 
 /** An error worth showing the person as is (not a crash). */
@@ -62,9 +82,18 @@ export async function runFieldOp(user: Profile, f: FieldOp, atIso: string) {
       if (f.op === "checkOut") await afterCheckOut(a.id);
       return { assignmentId: a.id, withinFence: fence.withinFence };
     }
+    case "ackBriefing": {
+      // Start of the job: the assigned person confirms the SOPs and tasks that are new for them here.
+      const a = await jobFor(user, f.assignmentId);
+      const b = await jobBriefing(a, a.location.clientId, user.id);
+      if (b.newSops.length) must(await sb.from("SopAck").upsert(b.newSops.map((x) => ({ sopId: x.id, userId: user.id, version: x.version })), { onConflict: "sopId,userId,version", ignoreDuplicates: true }), "mark SOPs read");
+      must(await sb.from("JobBriefing").upsert({ assignmentId: a.id, userId: user.id, sopCount: b.newSops.length, taskCount: Object.values(b.newTasks).reduce((n, l) => n + l.length, 0), ackedAt: atIso }, { onConflict: "assignmentId,userId", ignoreDuplicates: true }), "save acknowledgement");
+      return {};
+    }
     case "startRoom":
     case "stopRoom": {
       const a = await jobFor(user, f.assignmentId);
+      if (f.op === "startRoom") await roomGate(a, user.id, f.roomId, !!f.ack, atIso);
       must(await sb.rpc("start_room", { p_assignment: a.id, p_user: user.id, p_room: f.op === "startRoom" ? f.roomId : null, p_at: atIso }), "room timer");
       return {};
     }

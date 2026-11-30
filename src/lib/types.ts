@@ -31,6 +31,11 @@ export type Sop = {
   linkUrl: string | null; filePath: string | null; fileName: string | null;
 };
 export type SopAck = { id: string; sopId: string; userId: string; version: number; ackedAt: string };
+export type UserScope = { id: string; userId: string; clientId: string | null; locationId: string | null };
+/** "This person has seen this task for this room": asked again only for tasks added later. */
+export type TaskAck = { id: string; userId: string; roomId: string; label: string; assignmentId: string | null; ackedAt: string };
+/** What someone acknowledged as new (SOPs and tasks) when they began a job. */
+export type JobBriefing = { id: string; assignmentId: string; userId: string; sopCount: number; taskCount: number; ackedAt: string };
 export type ServiceType = { id: string; name: string; sortOrder: number; active: boolean };
 export type ClientRate = { id: string; clientId: string; serviceTypeId: string; price: number };
 
@@ -70,7 +75,7 @@ export type InvoiceStatus = "DRAFT" | "SENT" | "PAID" | "VOID";
 export type Invoice = {
   id: string; number: string; clientId: string; issueDate: string; dueDate: string; status: InvoiceStatus;
   lines: { description: string; quantity: number; unitPrice: number }[]; total: number; memo: string | null;
-  waveInvoiceId: string | null; waveViewUrl: string | null; waveError: string | null; sentAt: string | null; createdAt: string;
+  waveInvoiceId: string | null; waveViewUrl: string | null; waveError: string | null; sentAt: string | null; paidAt: string | null; createdAt: string;
 };
 export type Issue = {
   id: string; title: string; detail: string | null; photoPath: string | null; locationId: string | null;

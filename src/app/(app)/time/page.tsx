@@ -7,6 +7,8 @@ import { getRules } from "@/lib/settings";
 import { hoursOf, paidSpans } from "@/lib/worktime";
 import { APP_TZ, fmtDate, fmtTime, hoursBetween, todayUTC } from "@/lib/format";
 import { ApproveButton } from "./ApproveButton";
+import { scopeOf } from "@/lib/access";
+import { isLead } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -23,16 +25,19 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
   const user = await requireUser();
   const sp = await searchParams;
   const days = Number(sp.days ?? 14);
-  const mgr = user.role !== "STAFF";
+  const mgr = isLead(user.role);
+  const scope = mgr ? await scopeOf(user.id, user.role) : null;
   const sb = admin();
-  let eq = sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(location:Location(name))")
+  let eq = sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(locationId, location:Location(name))")
     .gte("clockIn", todayUTC(-days).toISOString()).order("clockIn", { ascending: false });
   if (!mgr) eq = eq.eq("userId", user.id); else if (sp.who) eq = eq.eq("userId", sp.who);
   let sq = sb.from("Shift").select("*, user:User!Shift_userId_fkey(name)").gte("clockIn", todayUTC(-days).toISOString()).order("clockIn", { ascending: false });
   let bq = sb.from("Break").select("*").gte("startedAt", todayUTC(-days - 1).toISOString());
   if (!mgr) { sq = sq.eq("userId", user.id); bq = bq.eq("userId", user.id); } else if (sp.who) { sq = sq.eq("userId", sp.who); bq = bq.eq("userId", sp.who); }
   const [entries, shifts, breaks, rules] = await Promise.all([
-    eq.then((r) => must(r, "time entries") as (TimeEntry & { user: Pick<Profile, "name">; assignment: (Pick<Assignment, "id"> & { location: Pick<Location, "name"> }) | null })[]),
+    // A limited manager sees hours for jobs at their locations only.
+    eq.then((r) => (must(r, "time entries") as (TimeEntry & { user: Pick<Profile, "name">; assignment: (Pick<Assignment, "locationId"> & { location: Pick<Location, "name"> }) | null })[])
+      .filter((e) => !scope || (!!e.assignment && scope.locationIds.includes(e.assignment.locationId)))),
     sq.then((r) => must(r, "days") as (Shift & { user: Pick<Profile, "name"> })[]),
     bq.then((r) => must(r, "breaks") as Break[]),
     getRules(),

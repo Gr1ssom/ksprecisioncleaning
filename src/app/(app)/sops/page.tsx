@@ -7,6 +7,8 @@ import { SopForm } from "@/components/SopForm";
 import { SopContent } from "@/components/SopContent";
 import { signedUrls } from "@/lib/storage";
 import { parseScope, scopeValue } from "@/lib/sops";
+import { scopeOf, visibleClientIds, visibleLocationIds } from "@/lib/access";
+import { atLeast } from "@/lib/session";
 import { AckButton } from "./AckButton";
 import { fmtDate } from "@/lib/format";
 
@@ -19,14 +21,24 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
   let query = sb.from("Sop").select("*, location:Location(name), client:Client(name), acks:SopAck(*, user:User(name))").order("category").order("title");
   const term = (q ?? "").replace(/[,()*%\\]/g, " ").trim();
   if (term) query = query.or(`title.ilike.*${term}*,body.ilike.*${term}*`);
-  const sops = must(await query, "SOPs") as (Sop & { location: Pick<Location, "name"> | null; client: Pick<Client, "name"> | null; acks: (SopAck & { user: Pick<Profile, "name"> })[] })[];
+  // Company SOPs are for everyone. Location and client SOPs follow what this person may open:
+  // staff where they are scheduled, trainers and managers what they look after.
+  const locIds = await visibleLocationIds(user);
+  const scope = await scopeOf(user.id, user.role);
+  const myClients = user.role === "STAFF" || user.role === "TRAINER"
+    ? (locIds && locIds.length ? (must(await sb.from("Location").select("clientId").in("id", locIds), "locations") as { clientId: string | null }[]).map((l) => l.clientId) : locIds ? [] : null)
+    : await visibleClientIds(user);
+  const sops = (must(await query, "SOPs") as (Sop & { location: Pick<Location, "name"> | null; client: Pick<Client, "name"> | null; acks: (SopAck & { user: Pick<Profile, "name"> })[] })[])
+    .filter((s) => (s.locationId ? !locIds || locIds.includes(s.locationId) : s.clientId ? !myClients || myClients.includes(s.clientId) : true));
   const staffCount = (await sb.from("User").select("id", { count: "exact", head: true }).eq("active", true)).count ?? 0;
-  const mgr = user.role !== "STAFF";
+  const mgr = atLeast(user.role, "TRAINER"); // trainers write SOPs too
   const [fileUrls, clients, locations] = await Promise.all([
     signedUrls(sops.map((s) => s.filePath)),
-    mgr ? sb.from("Client").select("id, name").order("name").then((r) => must(r, "clients") as Pick<Client, "id" | "name">[]) : [],
-    mgr ? sb.from("Location").select("id, name").eq("active", true).order("name").then((r) => must(r, "locations") as Pick<Location, "id" | "name">[]) : [],
+    mgr ? sb.from("Client").select("id, name").order("name").then((r) => (must(r, "clients") as Pick<Client, "id" | "name">[]).filter((c) => !scope || scope.clientIds.includes(c.id))) : [],
+    mgr ? sb.from("Location").select("id, name").eq("active", true).order("name").then((r) => (must(r, "locations") as Pick<Location, "id" | "name">[]).filter((l) => !scope || scope.locationIds.includes(l.id))) : [],
   ]);
+  // Someone limited to certain places can't edit company-wide SOPs or ones outside their places.
+  const canEdit = (s: Sop) => mgr && (!scope || (s.locationId ? scope.locationIds.includes(s.locationId) : !!s.clientId && scope.clientIds.includes(s.clientId)));
   const scopes = { clients, locations };
   const newScope = scopeValue(parseScope(preset));
   const groups = new Map<string, typeof sops>();
@@ -54,7 +66,7 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
                     <span>Version {s.version} · updated {fmtDate(s.updatedAt)}{mgr && ` · read by ${current.length}/${staffCount}: ${current.map((a) => a.user.name.split(" ")[0]).join(", ") || "nobody yet"}`}</span>
                     {!acked && <AckButton id={s.id} />}
                   </div>
-                  {mgr && (
+                  {canEdit(s) && (
                     <details className="mt-3 border-t border-slate-100 pt-2">
                       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Edit</summary>
                       <SopForm sop={s} scope={scopeValue(s)} scopes={scopes} back="/sops" />

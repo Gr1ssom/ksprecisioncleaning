@@ -6,14 +6,15 @@ import { Badge, PageHeader } from "@/components/ui";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
 import { waveConfigured } from "@/lib/wave";
 import { InvoiceActions } from "./InvoiceActions";
+import { canOpenClient } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const { id } = await params;
   const inv = must(await admin().from("Invoice").select("*, client:Client(*)").eq("id", id).maybeSingle(), "invoice") as (Invoice & { client: Client }) | null;
-  if (!inv) notFound();
+  if (!inv || !(await canOpenClient(me, inv.clientId))) notFound();
   const lines = inv.lines;
   return (
     <>
@@ -37,6 +38,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </table>
         {inv.memo && <p className="mt-3 text-sm text-slate-600">Memo: {inv.memo}</p>}
         {inv.sentAt && <p className="mt-2 text-xs text-slate-500">Sent {fmtDateTime(inv.sentAt)}</p>}
+        {inv.status === "PAID" && inv.paidAt && <p className="mt-1 text-xs text-slate-500">Marked paid {fmtDateTime(inv.paidAt)}</p>}
       </div>
       <InvoiceActions id={inv.id} status={inv.status} wave={waveConfigured()} />
     </>

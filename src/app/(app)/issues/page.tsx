@@ -9,6 +9,8 @@ import { fmtDate, fmtDateTime, today } from "@/lib/format";
 import Link from "next/link";
 import { followUpFromIssue } from "@/app/actions/quality";
 import { ResolveButton } from "./ResolveButton";
+import { scopeOf, visibleLocationIds } from "@/lib/access";
+import { isLead } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -18,15 +20,19 @@ export default async function Issues({ searchParams }: { searchParams: Promise<{
   const status = sp.status === "RESOLVED" ? "RESOLVED" : "OPEN";
   const sb = admin();
   let iq = sb.from("Issue").select("*, location:Location(name), reportedBy:User(name)").eq("status", status).order("createdAt", { ascending: false });
-  if (user.role === "STAFF") iq = iq.eq("reportedById", user.id);
-  const mgr = user.role !== "STAFF";
-  const [ir, lr, sr] = await Promise.all([iq, sb.from("Location").select("id, name").eq("active", true).order("name"),
-    mgr ? sb.from("User").select("id, name").eq("active", true).order("name") : Promise.resolve({ data: [], error: null })]);
-  const issues = must(ir, "issues") as (Issue & { location: Pick<Location, "name"> | null; reportedBy: Pick<Profile, "name"> | null })[];
+  const lead = isLead(user.role);
+  const mgr = lead;
+  if (!lead) iq = iq.eq("reportedById", user.id);
+  // The location list follows what this person may open (staff: where they are scheduled).
+  const [ir, lr, sr, locIds, scope] = await Promise.all([iq, sb.from("Location").select("id, name").eq("active", true).order("name"),
+    mgr ? sb.from("User").select("id, name").eq("active", true).order("name") : Promise.resolve({ data: [], error: null }),
+    visibleLocationIds(user), scopeOf(user.id, user.role)]);
+  const issues = (must(ir, "issues") as (Issue & { location: Pick<Location, "name"> | null; reportedBy: Pick<Profile, "name"> | null })[])
+    .filter((i) => !lead || !scope || !i.locationId || scope.locationIds.includes(i.locationId));
   const staff = must(sr, "team") as { id: string; name: string }[];
   // Re-cleans already booked for these issues.
   const reCleans = mgr && issues.length ? must(await sb.from("Assignment").select("id, date, status, issueId").in("issueId", issues.map((i) => i.id)), "re-cleans") as { id: string; date: string; status: string; issueId: string }[] : [];
-  const locations = must(lr, "locations") as Pick<Location, "id" | "name">[];
+  const locations = (must(lr, "locations") as Pick<Location, "id" | "name">[]).filter((l) => !locIds || locIds.includes(l.id));
   const photos = await signedUrls(issues.map((i) => i.photoPath));
   return (
     <>
