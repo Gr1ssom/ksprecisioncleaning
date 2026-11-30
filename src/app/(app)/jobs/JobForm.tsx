@@ -1,7 +1,10 @@
 "use client";
 import { useState } from "react";
 import { saveAssignment } from "@/app/actions/manage";
+import { saveSeries } from "@/app/actions/plan";
+import { REPEAT_CHOICES, choiceOf, describeSeries, patternFromChoice } from "@/lib/series";
 import type { jobDefaults } from "@/lib/templates";
+import type { JobSeries } from "@/lib/types";
 
 type Opt = { id: string; name: string };
 type Defaults = ReturnType<typeof jobDefaults>;
@@ -10,30 +13,43 @@ type Defaults = ReturnType<typeof jobDefaults>;
  * New / edit job. A new job fills in from the location's job template (service, usual times and
  * cleaner, checklist, notes) and refills when another location is picked.
  */
-export function JobForm({ locations, staff, serviceTypes, job, defaults, templates = {}, today }: {
+export function JobForm({ locations, staff, serviceTypes, job, series, defaults, templates = {}, today }: {
   locations: Opt[]; staff: Opt[]; serviceTypes: Opt[]; today?: string;
-  job?: { id: string; locationId: string; serviceTypeId: string | null; userId: string | null; date: string; startTime: string; endTime: string | null; notes: string | null; tasks: { label: string; done: boolean }[] };
-  defaults?: { locationId?: string; date?: string };
+  job?: { id: string; locationId: string; serviceTypeId: string | null; userId: string | null; date: string; startTime: string; endTime: string | null; notes: string | null; tasks: { label: string; done: boolean }[]; seriesId?: string | null };
+  /** Editing a whole series (the series page). */
+  series?: JobSeries;
+  /** Values carried in the address (e.g. back from "Who's free?"); they win over the template. */
+  defaults?: { locationId?: string; date?: string; serviceTypeId?: string; userId?: string; startTime?: string; endTime?: string; notes?: string; tasks?: string; repeat?: string; endDate?: string };
   /** Per location: what a new job starts with (from its template, else plain defaults). */
   templates?: Record<string, Defaults>;
 }) {
-  const firstLoc = job?.locationId ?? defaults?.locationId ?? locations[0]?.id ?? "";
+  const src = job ?? series;
+  const firstLoc = src?.locationId ?? defaults?.locationId ?? locations[0]?.id ?? "";
   const fill = (loc: string): Defaults => templates[loc] ?? { serviceTypeId: serviceTypes[0]?.id ?? "", startTime: "18:00", endTime: "", userId: "", tasks: "", notes: "" };
+  const carried = (base: Defaults): Defaults => {
+    const d = defaults ?? {};
+    return { serviceTypeId: d.serviceTypeId ?? base.serviceTypeId, startTime: d.startTime ?? base.startTime, endTime: d.endTime ?? base.endTime, userId: d.userId ?? base.userId, tasks: d.tasks ?? base.tasks, notes: d.notes ?? base.notes };
+  };
   const [locationId, setLocationId] = useState(firstLoc);
-  const [v, setV] = useState<Defaults>(() => job
-    ? { serviceTypeId: job.serviceTypeId ?? serviceTypes[0]?.id ?? "", startTime: job.startTime, endTime: job.endTime ?? "", userId: job.userId ?? "", tasks: job.tasks.map((t) => t.label).join("\n"), notes: job.notes ?? "" }
-    : fill(firstLoc));
+  const [v, setV] = useState<Defaults>(() => src
+    ? { serviceTypeId: src.serviceTypeId ?? serviceTypes[0]?.id ?? "", startTime: src.startTime, endTime: src.endTime ?? "", userId: src.userId ?? "", tasks: src.tasks.map((t) => t.label).join("\n"), notes: src.notes ?? "" }
+    : carried(fill(firstLoc)));
+  const [date, setDate] = useState(series?.startDate ?? job?.date ?? defaults?.date ?? today ?? "");
+  const [repeat, setRepeat] = useState(series ? choiceOf(series) : defaults?.repeat ?? "once");
   const set = (k: keyof Defaults) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
-  const fromTemplate = !job && !!templates[locationId];
+  const fromTemplate = !src && !!templates[locationId];
+  const pattern = date ? patternFromChoice(repeat, date) : null;
 
   return (
-    <form action={saveAssignment} className="card max-w-2xl space-y-4">
+    <form action={series ? saveSeries : saveAssignment} className="card max-w-2xl space-y-4">
       {job && <input type="hidden" name="id" value={job.id} />}
+      {series && <input type="hidden" name="seriesId" value={series.id} />}
+      {job?.seriesId && <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-700">This visit is part of a repeating series. Changes here apply to this visit only; it then stops following the series. To change every future visit, edit the series.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className="label" htmlFor="jf-loc">Location</label>
           <select id="jf-loc" name="locationId" className="input" value={locationId} required
-            onChange={(e) => { setLocationId(e.target.value); if (!job) setV(fill(e.target.value)); }}>
+            onChange={(e) => { setLocationId(e.target.value); if (!src) setV(fill(e.target.value)); }}>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
           {fromTemplate && <p className="mt-1 text-xs text-slate-500">Filled in from this location&apos;s job template.</p>}
@@ -52,8 +68,8 @@ export function JobForm({ locations, staff, serviceTypes, job, defaults, templat
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="jf-date">Date</label>
-          <input id="jf-date" type="date" name="date" className="input" defaultValue={job?.date ?? defaults?.date ?? today} required />
+          <label className="label" htmlFor="jf-date">{series ? "First visit" : "Date"}</label>
+          <input id="jf-date" type="date" name="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} required />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <div><label className="label" htmlFor="jf-start">Start</label><input id="jf-start" type="time" name="startTime" className="input" value={v.startTime} onChange={set("startTime")} required /></div>
@@ -70,15 +86,29 @@ export function JobForm({ locations, staff, serviceTypes, job, defaults, templat
         <textarea id="jf-notes" name="notes" rows={2} className="input" value={v.notes} onChange={set("notes")} />
       </div>
       {!job && (
-        <div>
-          <label className="label" htmlFor="jf-repeat">Repeat weekly for</label>
-          <select id="jf-repeat" name="repeatWeeks" className="input w-48" defaultValue="0">
-            <option value="0">Just once</option>
-            {[1, 3, 7, 11, 25].map((w) => <option key={w} value={w}>{w + 1} weeks</option>)}
-          </select>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="jf-repeat">Repeats</label>
+            <select id="jf-repeat" name="repeat" className="input" value={repeat} onChange={(e) => setRepeat(e.target.value)}>
+              {REPEAT_CHOICES.filter((c) => !series || c.value !== "once").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+            </select>
+            {pattern && date && <p className="mt-1 text-xs text-slate-500">{describeSeries({ ...pattern, startDate: date })}. Visits are made 8 weeks ahead.</p>}
+          </div>
+          {repeat !== "once" && (
+            <div>
+              <label className="label" htmlFor="jf-end">Ends (optional)</label>
+              <input id="jf-end" type="date" name="endDate" className="input" min={date} defaultValue={series?.endDate ?? defaults?.endDate ?? ""} />
+            </div>
+          )}
         </div>
       )}
-      <button className="btn-primary">{job ? "Save" : "Create"}</button>
+      <div className="flex flex-wrap gap-2">
+        <button className="btn-primary">{job || series ? "Save" : "Create"}</button>
+        {!job && !series && (
+          // Re-opens this page with what's typed so far and ranks people for that date and time.
+          <button className="btn-secondary" formAction="/jobs/new" formMethod="get" formNoValidate>Who&apos;s free?</button>
+        )}
+      </div>
     </form>
   );
 }

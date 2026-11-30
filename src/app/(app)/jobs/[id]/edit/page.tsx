@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
 import { serviceTypes } from "@/lib/pricing";
 import { JobForm } from "../../JobForm";
-import type { Assignment } from "@/lib/types";
+import type { Assignment, SeriesLink } from "@/lib/types";
 import { requireLocation, visibleLocationIds } from "@/lib/access";
 
 type Opt = { id: string; name: string };
@@ -21,7 +21,7 @@ export default async function EditJob({ params, searchParams }: { params: Promis
     sb.from("User").select("id, name").eq("active", true).order("name"),
     serviceTypes(false),
   ]);
-  const j = must(job, "job") as Assignment | null;
+  const j = must(job, "job") as (Assignment & SeriesLink) | null;
   if (!j) notFound();
   await requireLocation(me, j.locationId);
   return (

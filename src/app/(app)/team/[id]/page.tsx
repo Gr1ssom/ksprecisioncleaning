@@ -66,7 +66,10 @@ export default async function Employee({ params, searchParams }: { params: Promi
             </section>
           )}
           <section className="card">
-            <h2 className="h2 mb-2">Recent jobs</h2>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h2 className="h2">Recent jobs</h2>
+              {me.role === "OWNER" && <Link href="/reports/people" className="text-sm text-slate-600 underline underline-offset-2">Pay and performance</Link>}
+            </div>
             {jobs.length ? (
               <ul className="divide-y divide-slate-100 text-sm">
                 {jobs.map((j) => (

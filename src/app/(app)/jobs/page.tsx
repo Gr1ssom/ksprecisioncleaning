@@ -7,6 +7,10 @@ import { Badge, Empty, PageHeader } from "@/components/ui";
 import { isoDay, todayUTC } from "@/lib/format";
 import { scopeOf, visibleLocationIds } from "@/lib/access";
 import { isLead } from "@/lib/session";
+import { estimatesFor, estKey } from "@/lib/estimates";
+import { expectedEnd, loadHours, overbooked } from "@/lib/estimate";
+import { weekdayOf, type Availability } from "@/lib/worktime";
+import { Navigation, TriangleAlert } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +39,20 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
   const jobs = (must(jr, "jobs") as (Assignment & { location: Pick<Location, "name">; user: Pick<Profile, "name"> | null; serviceType: Pick<ServiceType, "name"> | null })[])
     .filter((j) => !staffView || j.userId === user.id || !scope || scope.locationIds.includes(j.locationId));
   const staff = ur ? (must(ur, "team") as Pick<Profile, "id" | "name">[]) : [];
+  // Job length from history (or task times) feeds each card's end time and each person's day load.
+  const live = jobs.filter((j) => j.status !== "CANCELLED");
+  const ests = await estimatesFor(live);
+  const estOf = (j: (typeof jobs)[number]) => ests.get(estKey(j.locationId, j.serviceTypeId)) ?? null;
+  const workers = [...new Set(live.map((j) => j.userId).filter((x): x is string => !!x))];
+  const avail = workers.length ? (must(await sb.from("Availability").select("userId, weekday, available, startTime, endTime").in("userId", workers), "availability") as (Availability & { userId: string })[]) : [];
+  const nameOf = (id: string) => staff.find((p) => p.id === id)?.name ?? (id === user.id ? user.name : "Someone");
+  /** People whose estimated hours that day are over what they're available for. */
+  const overOn = (day: string) => workers.flatMap((uid) => {
+    const h = live.filter((j) => j.userId === uid && isoDay(j.date) === day).reduce((t, j) => t + loadHours(j, estOf(j)), 0);
+    if (!h) return [];
+    const o = overbooked(h, avail.find((a) => a.userId === uid && a.weekday === weekdayOf(day)));
+    return o.over ? [{ uid, ...o }] : [];
+  });
   const q = (o: Record<string, string | number | undefined>) => "?" + new URLSearchParams(Object.entries({ week: offset, who: sp.who, ...o }).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)])).toString();
 
   return (
@@ -64,11 +82,19 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
                 {lead && <Link href={`/jobs/new?date=${isoDay(d)}`} className="-m-2 flex h-10 w-10 items-center justify-center text-brand-600" title="Add job" aria-label="Add job"><Plus className="h-3.5 w-3.5" /></Link>}
               </div>
               <div className="space-y-1.5">
+                {overOn(isoDay(d)).map((o) => {
+                  const text = <><TriangleAlert className="mr-0.5 inline h-3 w-3 align-[-1px]" />{o.uid === user.id ? "You're" : `${nameOf(o.uid).split(" ")[0]} is`} overbooked: {o.hours} of {o.limit} h</>;
+                  const cls = "block rounded-lg bg-amber-50 p-1.5 text-[11px] font-medium text-amber-800";
+                  // Managers open that person's day; field roles only their own.
+                  return lead || o.uid === user.id
+                    ? <Link key={o.uid} href={`/jobs/route?${new URLSearchParams({ ...(lead ? { who: o.uid } : {}), date: isoDay(d) })}`} className={cls}>{text}</Link>
+                    : <div key={o.uid} className={cls}>{text}</div>;
+                })}
                 {dayJobs.map((j) => {
                   const tk = j.tasks ?? [];
                   return (
                     <Link key={j.id} href={`/jobs/${j.id}`} className={`block rounded-lg border p-2 text-xs hover:border-brand-500 ${j.userId ? "border-slate-200 bg-surface" : "border-dashed border-amber-400 bg-surface"}`}>
-                      <div className="font-semibold text-slate-900">{j.startTime} · {j.location.name}</div>
+                      <div className="font-semibold text-slate-900">{j.startTime}{j.status !== "CANCELLED" && `–${expectedEnd(j, estOf(j))}`} · {j.location.name}</div>
                       {j.serviceType && <div className="text-[11px] font-medium text-brand-600">{j.serviceType.name}</div>}
                       <div className="mt-0.5 flex items-center justify-between gap-1 text-slate-500">
                         <span className="truncate">{j.user?.name ?? "Open shift"}</span>
@@ -79,6 +105,11 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
                   );
                 })}
                 {dayJobs.length === 0 && <div className="py-2 text-center text-[11px] text-slate-400">—</div>}
+                {(staffView || (lead && sp.who && sp.who !== "open")) && dayJobs.some((j) => j.status !== "CANCELLED" && j.userId) && (
+                  <Link href={`/jobs/route?${new URLSearchParams({ ...(staffView ? {} : { who: sp.who! }), date: isoDay(d) })}`} className="flex min-h-10 items-center justify-center gap-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
+                    <Navigation className="h-3 w-3" />Route for the day
+                  </Link>
+                )}
               </div>
             </div>
           );
