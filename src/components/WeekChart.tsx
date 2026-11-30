@@ -6,7 +6,7 @@
  */
 type Series = { name: string; values: (number | null)[]; tone?: "ink" | "muted" };
 
-const W = 640, H = 180, PAD_L = 44, PAD_B = 22, PAD_T = 10, PAD_R = 8;
+const W = 640, H = 200, PAD_L = 56, PAD_B = 28, PAD_T = 12, PAD_R = 8;
 
 export function WeekChart({ title, weeks, series, kind = "bar", format, max: fixedMax }: {
   title: string; weeks: string[]; series: Series[]; kind?: "bar" | "line";
@@ -19,7 +19,7 @@ export function WeekChart({ title, weeks, series, kind = "bar", format, max: fix
   const slot = plotW / weeks.length;
   const label = (w: string) => new Date(w + "T12:00:00Z").toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone: "UTC" });
   const ticks = [0, 0.5, 1].map((f) => f * max);
-  const every = weeks.length > 8 ? 2 : 1;
+  const every = weeks.length > 16 ? 4 : weeks.length > 8 ? 2 : 1;
   const tone = (s: Series) => (s.tone === "muted" ? "fill-slate-300 stroke-slate-400" : "fill-current stroke-current");
   const hasData = all.length > 0;
 
@@ -42,11 +42,11 @@ export function WeekChart({ title, weeks, series, kind = "bar", format, max: fix
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD_L} x2={W - PAD_R} y1={y(t)} y2={y(t)} className="stroke-slate-200" strokeWidth={1} />
-              <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" className="fill-slate-500 text-[10px]">{format(t)}</text>
+              <text x={PAD_L - 6} y={y(t) + 4} textAnchor="end" className="fill-slate-500 text-[15px]">{format(t)}</text>
             </g>
           ))}
           {weeks.map((w, i) => i % every === 0 && (
-            <text key={w} x={PAD_L + slot * i + slot / 2} y={H - 6} textAnchor="middle" className="fill-slate-500 text-[10px]">{label(w)}</text>
+            <text key={w} x={PAD_L + slot * i + slot / 2} y={H - 7} textAnchor="middle" className="fill-slate-500 text-[15px]">{label(w)}</text>
           ))}
           {kind === "bar" ? series.map((s, si) => {
             const bw = Math.max(3, Math.min(18, (slot - 6) / series.length - 2));

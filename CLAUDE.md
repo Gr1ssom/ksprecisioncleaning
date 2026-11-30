@@ -121,6 +121,39 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
 - **Job templates:** `Location.jobTemplate` (read with `parseTemplate()`): service, usual start/end,
   usual cleaner, checklist, notes. New job fills in from it.
 
+## Running the business (Phase 4)
+- **Recurring series:** `JobSeries` (weekly every 1/2/4 weeks on the start weekday, or monthly on the
+  nth / last weekday; optional end). Dates come only from `seriesDates()` in `src/lib/series.ts`
+  (pure, tested). Visits are `Assignment` rows with `seriesId` + `seriesDate` (the slot; unique), made
+  8 weeks ahead by `topUpSeries()` on create and once a Chicago day from `/api/cron`. Editing a series
+  (`saveSeries` → `replanSeries()`) changes every future visit that still follows it; a visit edited
+  on its own gets `detached = true` and is left alone. Skip = that visit cancelled (slot kept). Future
+  never-started visits a series no longer has are placeholders and are removed; anything touched
+  (check-in, time, briefing, request) is cancelled instead. "Repeats" on the new-job form makes a series.
+- **Job length:** `estimatesFor()` (`src/lib/estimates.ts`) → `estimateMinutes()` (`src/lib/estimate.ts`,
+  pure): median of the last 10 closed visits at that location + service (job time, else room timers),
+  else the floor plan's task minutes. It drives card end times, `loadHours()` for week hours and
+  overtime, and `overbooked()` (estimated day vs availability, 8 h when none is set).
+- **Who fits a job:** `suggestPeople()` (`src/lib/suggest.ts`) → `rankPeople()` (`src/lib/schedule.ts`,
+  pure): staff and trainers in scope, ranked on time off, availability, overlaps, projected week hours
+  and straight-line miles from their other jobs that day. Shown on the job page ("Assign") and on the
+  new-job form ("Who's free?").
+- **Route:** `/jobs/route` is a person's day in order with one free Google Maps "Directions for the
+  day" link (`directionsUrl()`, up to 10 stops, no API key). Field roles see only their own day.
+- **Supplies per job:** a pickup can name a job (`supply_pickup` `p_assignment`; `StockMovement.assignmentId`).
+  Supply cost = −delta × `Supply.unitCost` and shows on the job, in Reports margins and per client in Trends.
+- **Purchase orders:** `PurchaseOrder` + `PurchaseOrderLine`, one DRAFT per pickup location.
+  `reorderCheck()` (`src/lib/purchasing.ts`, never throws) runs after pickups and stock changes and
+  daily: `reorder_low_stock` adds items at or below their reorder point (stocked there, not already on
+  an open order) and the owner is told once per draft (dedupe `po:<id>`). Draft → Ordered → Received
+  (`receive_purchase_order` adds the stock in one transaction) or Cancelled; all audited.
+- **Owner figures** (`src/lib/ownerFigures.ts`, owner only): Trends (`/reports/trends`) week by week:
+  revenue = invoices sent or paid by issue date, labour = paidSpans × rate with overtime 1.5×
+  (`weeklyLabour()`), labour %, on-time arrival (first check-in within the late grace), people working,
+  quality (Phase 3 scores) and margin per client. People (`/reports/people`): pay, overtime, on time,
+  room time vs usual, issues reported, quality and client rating per person. Charts are inline SVG
+  (`WeekChart`), black and grey, one axis each, with a table view.
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call
@@ -150,7 +183,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   sidebar entries; related pages share one entry and switch with tabs (`SectionTabs`, rendered by
   the app layout): Clients | Locations | SOPs, Hours | Requests | Time off | Payroll, and More
   (Reports | Activity | Issues | Alerts | Settings | My account). The bell (unread alerts) sits in
-  the phone top bar and the sidebar footer. A new page goes into the section it belongs to, with the lowest
+  the phone top bar and the sidebar footer. Jobs (Schedule | Series | Route) and Inventory (Stock |
+  Orders) are sections for managers; More also has Trends and People for the owner. A new page goes into the section it belongs to, with the lowest
   role that may see it, and the page itself must call `requireUser` with that same role. Add a new
   top-level entry only when nothing fits.
 

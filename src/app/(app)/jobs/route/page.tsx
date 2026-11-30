@@ -86,9 +86,10 @@ export default async function RoutePage({ searchParams }: { searchParams: Promis
                   <Link href={`/jobs/${s.id}`} className="card flex items-center gap-3 hover:border-brand-500">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-sm font-bold text-paper">{i + 1}</span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-semibold">{s.startTime}–{expectedEnd(s, e)} · {s.location.name}</div>
-                      <div className="truncate text-xs text-slate-500">{s.location.address}</div>
-                      <div className="truncate text-xs text-slate-500">
+                      <div className="text-xs font-semibold text-slate-600">{s.startTime}–{expectedEnd(s, e)}</div>
+                      <div className="font-semibold">{s.location.name}</div>
+                      <div className="text-xs text-slate-500">{s.location.address}</div>
+                      <div className="text-xs text-slate-500">
                         {s.serviceType?.name ?? "Clean"} · {e ? `about ${fmtMinutes(e.minutes)}${e.source === "history" ? "" : " (from task times)"}` : "no estimate yet"}
                       </div>
                     </div>
