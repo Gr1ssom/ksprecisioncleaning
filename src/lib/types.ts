@@ -29,6 +29,8 @@ export type Sop = {
   locationId: string | null; clientId: string | null;
   /** Optional sources besides typed steps: a web link (Google Drive etc.) and/or an uploaded file. */
   linkUrl: string | null; filePath: string | null; fileName: string | null;
+  /** Optional quiz ([{q, options, answer}]); read it with readQuiz(). Passing marks the SOP read. */
+  quiz: unknown;
 };
 export type SopAck = { id: string; sopId: string; userId: string; version: number; ackedAt: string };
 export type UserScope = { id: string; userId: string; clientId: string | null; locationId: string | null };
@@ -146,3 +148,13 @@ export type PurchaseOrder = {
   createdAt: string; orderedAt: string | null; receivedAt: string | null; orderedById: string | null; receivedById: string | null;
 };
 export type PurchaseOrderLine = { id: string; orderId: string; supplyId: string; qty: number; unitCost: number };
+
+// ---------- Hiring and training (Phase 5) ----------
+export type OnboardingStep = { id: string; title: string; detail: string | null; sortOrder: number; active: boolean; createdAt: string };
+export type OnboardingDone = { userId: string; stepId: string; doneAt: string; doneById: string | null };
+/** A trainer or manager confirms someone can work a location (or follow an SOP) alone. Exactly one of locationId / sopId. */
+export type TrainingSignoff = {
+  id: string; userId: string; locationId: string | null; sopId: string | null; signedById: string | null; signedAt: string;
+  note: string | null; revokedAt: string | null; revokedById: string | null;
+};
+export type QuizAttempt = { id: string; sopId: string; userId: string; version: number; score: number; total: number; passed: boolean; at: string };

@@ -11,6 +11,10 @@ import type { Assignment, Location, Profile, TimeEntry } from "@/lib/types";
 import { EmployeeForm } from "../EmployeeForm";
 import { scopeOptions } from "@/lib/scopeAdmin";
 import { EmployeeActions } from "./EmployeeActions";
+import { loadTraining } from "@/lib/training";
+import { scopeOf } from "@/lib/access";
+import { clientInScope, locationInScope } from "@/lib/scopeRules";
+import { Onboarding, Signoffs } from "../training/PersonTraining";
 
 export const dynamic = "force-dynamic";
 
@@ -23,12 +27,19 @@ export default async function Employee({ params, searchParams }: { params: Promi
   if (!emp) notFound();
   const manageable = canManage(me, emp);
   const isSelf = emp.id === me.id;
-  const [entries, jobs, signIns] = await Promise.all([
+  const field = emp.role === "STAFF" || emp.role === "TRAINER";
+  const [entries, jobs, signIns, training, myScope, locs, sopRows] = await Promise.all([
     sb.from("TimeEntry").select("clockIn, clockOut, approved").eq("userId", id).gte("clockIn", todayUTC(-30).toISOString()).then((r) => must(r, "hours") as Pick<TimeEntry, "clockIn" | "clockOut" | "approved">[]),
     sb.from("Assignment").select("id, date, startTime, status, location:Location(name)").eq("userId", id).gte("date", today(-14)).order("date", { ascending: false }).limit(8)
       .then((r) => must(r, "jobs") as unknown as (Pick<Assignment, "id" | "date" | "startTime" | "status"> & { location: Pick<Location, "name"> })[]),
     lastSignIns(),
+    loadTraining([id]),
+    scopeOf(me.id, me.role),
+    field ? sb.from("Location").select("id, name").eq("active", true).order("name").then((r) => must(r, "locations") as { id: string; name: string }[]) : [],
+    field ? sb.from("Sop").select("id, title, locationId, clientId").order("title").then((r) => must(r, "SOPs") as { id: string; title: string; locationId: string | null; clientId: string | null }[]) : [],
   ]);
+  const trainLocs = locs.filter((l) => locationInScope(myScope, l.id));
+  const trainSops = sopRows.filter((o) => (o.locationId ? locationInScope(myScope, o.locationId) : o.clientId ? clientInScope(myScope, o.clientId) : true)).map((o) => ({ id: o.id, name: o.title }));
   // Scope is set by whoever manages this person; nobody edits their own, and owners have none.
   const scope = manageable && !isSelf && emp.role !== "OWNER" ? await scopeOptions(me, emp.id) : undefined;
   const hours30 = entries.reduce((s, e) => s + hoursBetween(e.clockIn, e.clockOut), 0);
@@ -63,6 +74,17 @@ export default async function Employee({ params, searchParams }: { params: Promi
             <section className="card">
               <h2 className="h2 mb-3">Login</h2>
               <EmployeeActions id={emp.id} name={emp.name} active={emp.active} isSelf={isSelf} />
+            </section>
+          )}
+          {training.steps.length > 0 && (
+            <section id="onboarding" className="card scroll-mt-20">
+              <Onboarding userId={emp.id} steps={training.steps} done={training.done} canTick={manageable || isSelf} back={`/team/${emp.id}#onboarding`} />
+            </section>
+          )}
+          {field && (
+            <section id="training" className="card scroll-mt-20">
+              <div className="mb-2 flex items-center justify-between gap-2"><h2 className="h2">Training</h2><Link href="/team/training" className="text-sm text-slate-600 underline underline-offset-2">Everyone</Link></div>
+              <Signoffs userId={emp.id} signoffs={training.signoffs} locations={trainLocs} sops={trainSops} canSign={manageable && !isSelf} back={`/team/${emp.id}#training`} />
             </section>
           )}
           <section className="card">

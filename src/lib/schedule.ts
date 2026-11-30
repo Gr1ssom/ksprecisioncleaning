@@ -10,6 +10,8 @@ export type PersonDay = {
   otherJobs: (Sched & { lat: number | null; lng: number | null })[];
   /** Paid hours so far that week + estimated hours of their jobs still to come (not this one). */
   weekHours: number;
+  /** Training sign-off for this location (from trainingFit): a note, a penalty, or a block when required. */
+  training?: { note: string | null; score: number; blocked: boolean };
 };
 
 export type Fit = {
@@ -42,6 +44,11 @@ export function rankPeople(job: Sched & { id?: string }, jobHrs: number, site: {
     else if (av?.startTime && av.endTime) {
       const endMin = Math.round((mine.end - mine.start) / 60000) + toMin(job.startTime);
       if (job.startTime < av.startTime || endMin > toMin(av.endTime)) { notes.push(`Only available ${av.startTime}–${av.endTime}`); score += 150; }
+    }
+    if (p.training?.note) {
+      if (p.training.blocked) { notes.push(p.training.note); blocked = true; }
+      else notes.push(p.training.note);
+      score += p.training.score;
     }
     const others = p.otherJobs.filter((o) => o.id !== job.id && o.date === job.date);
     const clash = others.find((o) => { const s = jobSpan(o); return s.start < mine.end && mine.start < s.end; });

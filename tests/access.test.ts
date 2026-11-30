@@ -82,7 +82,9 @@ describe("trainer access level", () => {
   });
   it("gets the field navigation, with no manager pages", () => {
     const pages = navFor("TRAINER").map((i) => i.href);
-    expect(pages).toEqual(navFor("STAFF").map((i) => i.href));
+    // The field list, plus Training (they sign people off).
+    expect(pages.filter((h) => h !== "/team/training")).toEqual(navFor("STAFF").map((i) => i.href));
+    expect(pages).toContain("/team/training");
     for (const h of ["/clients", "/invoices", "/team", "/payroll", "/reports"]) expect(pages).not.toContain(h);
   });
 });

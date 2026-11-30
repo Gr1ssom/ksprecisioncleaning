@@ -7,6 +7,7 @@ import { parseTemplate } from "./templates";
 import { describeSeries, patternFromChoice } from "./series";
 import { topUpSeries } from "./seriesJobs";
 import { fmtDate } from "./format";
+import { trainedFor, trainingProblem } from "./training";
 import type { Role } from "./session";
 
 export type Booking = { locationId: string; serviceTypeId: string | null; date: string; startTime: string | null; repeat: string; notes: string | null; createdById: string | null };
@@ -23,7 +24,7 @@ export async function bookVisit(b: Booking): Promise<{ assignmentId: string | nu
   let userId = t?.userId ?? null;
   if (userId) {
     const u = must(await sb.from("User").select("role, active").eq("id", userId).maybeSingle(), "cleaner") as { role: Role; active: boolean } | null;
-    if (!u?.active || !locationInScope(await scopeOf(userId, u.role), b.locationId)) userId = null;
+    if (!u?.active || !locationInScope(await scopeOf(userId, u.role), b.locationId) || (await trainingProblem(userId, b.locationId))) userId = null;
   }
   let serviceTypeId = b.serviceTypeId ?? t?.serviceTypeId ?? null;
   if (!serviceTypeId) serviceTypeId = (must(await sb.from("ServiceType").select("id").eq("active", true).order("sortOrder").limit(1), "services") as { id: string }[])[0]?.id ?? null;
@@ -47,7 +48,8 @@ export async function bookVisit(b: Booking): Promise<{ assignmentId: string | nu
   if (userId) await notify([userId], { kind: "job", title: `New job: ${loc.name}`, body: summary, url });
   else {
     const field = must(await sb.from("User").select("id, role").eq("active", true).in("role", ["STAFF", "TRAINER"]), "staff") as { id: string; role: Role }[];
-    const ok = (await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), b.locationId) ? u.id : null)))).filter((x): x is string => !!x);
+    const inScope = (await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), b.locationId) ? u : null)))).filter((x): x is (typeof field)[number] => !!x);
+    const ok = (await trainedFor(inScope, b.locationId)).map((u) => u.id);
     await notify(ok, { kind: "open_shift", title: `Open shift: ${loc.name}`, body: `${summary}. Ask for it if you can take it.`, url: assignmentId ? url : "/jobs?who=open" });
   }
   return { assignmentId, seriesId, summary };

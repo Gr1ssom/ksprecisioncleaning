@@ -10,13 +10,16 @@ import { parseScope, scopeValue } from "@/lib/sops";
 import { scopeOf, visibleClientIds, visibleLocationIds } from "@/lib/access";
 import { atLeast } from "@/lib/session";
 import { AckButton } from "./AckButton";
+import { Quiz } from "./Quiz";
+import { readQuiz } from "@/lib/trainingRules";
 import { fmtDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function Sops({ searchParams }: { searchParams: Promise<{ q?: string; for?: string }> }) {
+export default async function Sops({ searchParams }: { searchParams: Promise<{ q?: string; for?: string; quiz?: string; score?: string; total?: string; wrong?: string; error?: string }> }) {
   const user = await requireUser();
-  const { q, for: preset } = await searchParams;
+  const sp = await searchParams;
+  const { q, for: preset } = sp;
   const sb = admin();
   let query = sb.from("Sop").select("*, location:Location(name), client:Client(name), acks:SopAck(*, user:User(name))").order("category").order("title");
   const term = (q ?? "").replace(/[,()*%\\]/g, " ").trim();
@@ -47,6 +50,7 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
   return (
     <>
       <PageHeader title="SOPs" subtitle="Standard operating procedures. Mark each one as read." />
+      {sp.error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
       <form className="mb-4"><input name="q" defaultValue={q} className="input max-w-sm" placeholder="Search SOPs…" /></form>
       {[...groups.entries()].map(([cat, list]) => (
         <section key={cat} className="mb-5">
@@ -55,8 +59,10 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
             {list.map((s) => {
               const acked = s.acks.some((a) => a.userId === user.id && a.version === s.version);
               const current = s.acks.filter((a) => a.version === s.version);
+              const quiz = readQuiz(s.quiz);
+              const tried = sp.quiz === s.id && sp.total ? { score: Number(sp.score), total: Number(sp.total), wrong: (sp.wrong ?? "").split(",").filter(Boolean).map(Number) } : undefined;
               return (
-                <details key={s.id} id={s.id} className="card">
+                <details key={s.id} id={s.id} className="card scroll-mt-20" open={sp.quiz === s.id}>
                   <summary className="flex cursor-pointer items-center justify-between gap-2">
                     <span className="font-semibold">{s.title}{s.location && <span className="ml-2 text-xs font-normal text-slate-500"><MapPin className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{s.location.name}</span>}{s.client && <span className="ml-2 text-xs font-normal text-slate-500"><Building2 className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{s.client.name}</span>}</span>
                     <span className={`badge ${acked ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{acked ? "read" : "to read"}</span>
@@ -64,8 +70,10 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
                   <SopContent sop={s} fileUrl={s.filePath ? fileUrls[s.filePath] : undefined} />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
                     <span>Version {s.version} · updated {fmtDate(s.updatedAt)}{mgr && ` · read by ${current.length}/${staffCount}: ${current.map((a) => a.user.name.split(" ")[0]).join(", ") || "nobody yet"}`}</span>
-                    {!acked && <AckButton id={s.id} />}
+                    {!acked && !quiz.length && <AckButton id={s.id} />}
+                    {quiz.length > 0 && <span>Has a quiz</span>}
                   </div>
+                  {quiz.length > 0 && (!acked || tried) && <Quiz sopId={s.id} version={s.version} quiz={quiz} result={tried} />}
                   {canEdit(s) && (
                     <details className="mt-3 border-t border-slate-100 pt-2">
                       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">Edit</summary>
