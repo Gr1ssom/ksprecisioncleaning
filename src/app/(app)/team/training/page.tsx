@@ -58,7 +58,7 @@ export default async function Training({ searchParams }: { searchParams: Promise
             <section key={p.id} id={`p-${p.id}`} className="card scroll-mt-20">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  {isLead(me.role) ? <Link href={`/team/${p.id}`} className="font-semibold underline-offset-2 hover:underline">{p.name}</Link> : <span className="font-semibold">{p.name}</span>}
+                  {isLead(me.role) ? <Link href={`/team/${p.id}`} className="inline-flex min-h-11 items-center font-semibold underline-offset-2 hover:underline">{p.name}</Link> : <span className="font-semibold">{p.name}</span>}
                   <div className="text-xs text-slate-500">{locCount} location{locCount === 1 ? "" : "s"}{ob.total ? ` · checklist ${ob.done}/${ob.total}` : ""}</div>
                 </div>
                 <Badge value={p.role} label={p.role === "TRAINER" ? "trainer" : "staff"} />
