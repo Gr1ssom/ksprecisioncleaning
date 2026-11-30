@@ -70,7 +70,7 @@ export type Checkin = {
 export type TimeEntry = { id: string; userId: string; assignmentId: string | null; clockIn: string; clockOut: string | null; approved: boolean; note: string | null };
 export type Supply = { id: string; name: string; sku: string | null; unit: string; unitCost: number; reorderAt: number };
 export type StockLevel = { id: string; supplyId: string; depotId: string; quantity: number };
-export type StockMovement = { id: string; supplyId: string; depotId: string; userId: string | null; delta: number; reason: string; at: string };
+export type StockMovement = { id: string; supplyId: string; depotId: string; userId: string | null; delta: number; reason: string; at: string; assignmentId?: string | null };
 export type InvoiceStatus = "DRAFT" | "SENT" | "PAID" | "VOID";
 export type Invoice = {
   id: string; number: string; clientId: string; issueDate: string; dueDate: string; status: InvoiceStatus;
@@ -129,3 +129,20 @@ export type VisitFeedback = {
   createdAt: string; updatedAt: string;
 };
 export type BillingRun = { month: string; startedAt: string; invoices: number; byId: string | null };
+
+// Phase 4: recurring series, supplies per job, purchase orders.
+/** A repeating job. Its visits are Assignment rows with `seriesId` + `seriesDate` (the slot in the pattern). */
+export type JobSeries = {
+  id: string; locationId: string; serviceTypeId: string | null; userId: string | null;
+  startTime: string; endTime: string | null; notes: string | null; tasks: { label: string; done: boolean }[];
+  pattern: "weekly" | "monthly"; everyWeeks: number; nth: number | null; startDate: string; endDate: string | null;
+  active: boolean; createdById: string | null; createdAt: string; updatedAt: string;
+};
+/** Extra Assignment columns from Phase 4 (kept apart so the base type stays as it was). */
+export type SeriesLink = { seriesId: string | null; seriesDate: string | null; detached: boolean };
+export type PurchaseOrderStatus = "DRAFT" | "ORDERED" | "RECEIVED" | "CANCELLED";
+export type PurchaseOrder = {
+  id: string; number: string; depotId: string; status: PurchaseOrderStatus; vendor: string | null; note: string | null;
+  createdAt: string; orderedAt: string | null; receivedAt: string | null; orderedById: string | null; receivedById: string | null;
+};
+export type PurchaseOrderLine = { id: string; orderId: string; supplyId: string; qty: number; unitCost: number };

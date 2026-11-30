@@ -32,7 +32,13 @@ export async function supplyPickup(form: FormData) {
   const items = [...form.entries()]
     .filter(([k, v]) => k.startsWith("qty_") && Number(v) > 0)
     .map(([k, v]) => ({ supplyId: k.slice(4), qty: Math.floor(Number(v)) }));
-  const fence = await pickup(user, String(form.get("depotId")), geo(form), str(form, "note"), items);
+  let fence;
+  try {
+    fence = await pickup(user, String(form.get("depotId")), geo(form), str(form, "note"), items, str(form, "assignmentId"));
+  } catch (e) {
+    if (e instanceof FieldError) redirect(`/checkin?mode=pickup&error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
   revalidatePath("/", "layout");
   redirect(`/checkin?done=pickup&fence=${fence.withinFence ?? "na"}`);
 }

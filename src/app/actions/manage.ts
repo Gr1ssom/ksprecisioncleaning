@@ -18,13 +18,14 @@ import type { Role } from "@/lib/session";
 import { assignableRoles, canManage } from "@/lib/team";
 import type { Assignment, Profile, TaskDef } from "@/lib/types";
 import { getRules, setSettings } from "@/lib/settings";
+import { saveSeries } from "./plan";
+import { reorderCheck } from "@/lib/purchasing";
 import type { Rules } from "@/lib/worktime";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
 const n = (f: FormData, k: string) => { const v = s(f, k); return v == null ? null : Number(v); };
 const lines = (v: string | null) => (v ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 const done = (path: string) => { revalidatePath("/", "layout"); redirect(path); };
-const addDays = (iso: string, d: number) => new Date(Date.parse(iso + "T00:00:00Z") + d * 86400_000).toISOString().slice(0, 10);
 
 /** Managers limited to some clients/locations can't change anything outside them. */
 async function guardLocation(me: Profile, locationId: string | null | undefined) {
@@ -49,6 +50,9 @@ export async function saveAssignment(form: FormData) {
     notes: s(form, "notes"),
   };
   const backTo = id ? `/jobs/${id}/edit` : "/jobs/new";
+  // "Repeats" on a new job makes a series (its visits are made ahead; see saveSeries).
+  const repeat = String(form.get("repeat") ?? "once");
+  if (!id && repeat !== "once") return saveSeries(form);
   if (!(await locationManageable(me, data.locationId))) redirect(`${backTo}?error=${encodeURIComponent("That location is outside the clients and locations you manage.")}`);
   if (data.userId) {
     // People limited to certain places can only be given jobs there.
@@ -57,14 +61,15 @@ export async function saveAssignment(form: FormData) {
       redirect(`${backTo}?error=${encodeURIComponent(`${who.name} is limited to other locations. Pick someone else, or change their limit on the Team page.`)}`);
   }
   const taskLabels = lines(s(form, "tasks"));
-  const repeat = Math.min(Math.max(Number(form.get("repeatWeeks") || 0), 0), 26);
   const loc = must(await sb.from("Location").select("name").eq("id", data.locationId).single(), "location") as { name: string };
   const when = `${fmtDate(data.date)} at ${data.startTime}`;
   if (id) {
-    const prev = must(await sb.from("Assignment").select("tasks, userId, date, startTime, locationId").eq("id", id).single(), "job") as Pick<Assignment, "tasks" | "userId" | "date" | "startTime" | "locationId">;
+    const prev = must(await sb.from("Assignment").select("tasks, userId, date, startTime, endTime, locationId, serviceTypeId, notes, seriesId").eq("id", id).single(), "job") as Pick<Assignment, "tasks" | "userId" | "date" | "startTime" | "endTime" | "locationId" | "serviceTypeId" | "notes"> & { seriesId: string | null };
     await guardLocation(me, prev.locationId);
     const tasks = taskLabels.map((label) => ({ label, done: prev.tasks?.find((t) => t.label === label)?.done ?? false }));
-    must(await sb.from("Assignment").update({ ...data, tasks }).eq("id", id), "save job");
+    // A series visit changed here no longer follows the series (series edits leave it alone).
+    const changed = (Object.keys(data) as (keyof typeof data)[]).some((k) => (data[k] ?? null) !== (prev[k] ?? null)) || taskLabels.join("\n") !== (prev.tasks ?? []).map((t) => t.label).join("\n");
+    must(await sb.from("Assignment").update({ ...data, tasks, ...(prev.seriesId && changed ? { detached: true } : {}) }).eq("id", id), "save job");
     if (prev.userId !== data.userId) {
       await notify([data.userId], { kind: "job", title: `New job: ${loc.name}`, body: when, url: `/jobs/${id}` });
       await notify([prev.userId], { kind: "job", title: `Job moved to someone else: ${loc.name}`, body: `${fmtDate(prev.date)} at ${prev.startTime}`, url: "/jobs" });
@@ -74,18 +79,16 @@ export async function saveAssignment(form: FormData) {
     return done(`/jobs/${id}`);
   }
   const tasks = taskLabels.map((label) => ({ label, done: false }));
-  const rows = Array.from({ length: repeat + 1 }, (_, w) => ({ ...data, date: addDays(data.date, w * 7), tasks, createdById: me.id }));
-  const made = must(await sb.from("Assignment").insert(rows).select("id"), "create job") as { id: string }[];
-  const weekly = rows.length > 1 ? ` (weekly, ${rows.length} visits)` : "";
+  const made = must(await sb.from("Assignment").insert([{ ...data, tasks, createdById: me.id }]).select("id"), "create job") as { id: string }[];
   if (data.userId) {
-    await notify([data.userId], { kind: "job", title: `New job: ${loc.name}`, body: when + weekly, url: `/jobs/${made[0].id}` });
+    await notify([data.userId], { kind: "job", title: `New job: ${loc.name}`, body: when, url: `/jobs/${made[0].id}` });
     // Show the first visit if anything clashes (time off, availability, overlap, overtime).
     if ((await clashesFor({ ...data, id: made[0].id }, data.userId)).length) return done(`/jobs/${made[0].id}`);
   } else {
     // Tell the people who could take it: staff and trainers not limited away from this location.
     const field = must(await sb.from("User").select("id, role").eq("active", true).in("role", ["STAFF", "TRAINER"]), "staff") as { id: string; role: Role }[];
     const staff = (await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), data.locationId) ? u : null)))).filter((u): u is { id: string; role: Role } => !!u);
-    await notify(staff.map((u) => u.id), { kind: "open_shift", title: `Open shift: ${loc.name}`, body: `${when}${weekly}. Ask for it if you can take it.`, url: `/jobs/${made[0].id}` });
+    await notify(staff.map((u) => u.id), { kind: "open_shift", title: `Open shift: ${loc.name}`, body: `${when}. Ask for it if you can take it.`, url: `/jobs/${made[0].id}` });
   }
   done("/jobs");
 }
@@ -252,7 +255,7 @@ export async function adjustStock(form: FormData) {
   if (!delta) return;
   const supplyId = String(form.get("supplyId")), depotId = String(form.get("depotId")), reason = String(form.get("reason") || "RESTOCK");
   must(await admin().rpc("adjust_stock", { p_supply: supplyId, p_depot: depotId, p_delta: delta, p_reason: reason, p_user: me.id }), "adjust stock");
-  if (delta < 0) await notifyLowStock(depotId, [supplyId]);
+  if (delta < 0) { await notifyLowStock(depotId, [supplyId]); await reorderCheck([depotId]); }
   const names = await Promise.all([admin().from("Supply").select("name").eq("id", supplyId).single(), admin().from("SupplyDepot").select("name").eq("id", depotId).single()]);
   await audit(me, "stock.adjust", "Supply", supplyId, `${reason.toLowerCase()} ${delta > 0 ? "+" : ""}${delta} ${names[0].data?.name ?? "supply"} at ${names[1].data?.name ?? "pickup location"}`, { after: { delta, reason, depotId } });
   revalidatePath("/inventory");

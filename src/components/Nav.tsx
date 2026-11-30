@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bell, Menu, X, LogOut } from "lucide-react";
 import type { Role } from "@/lib/session";
-import { itemActive, navFor, onPage, pagesFor } from "@/lib/nav";
+import { activeTab, itemActive, navFor, pagesFor } from "@/lib/nav";
 import { Logo } from "./Logo";
 import pkg from "../../package.json";
 
@@ -23,6 +23,7 @@ export function Nav({ role, name, logout, unread = 0 }: { role: Role; name: stri
   // Phone "More" sheet: every other page, with sections opened out so each is one tap away.
   const rest = pagesFor(items.filter((i) => !i.mobile));
   const moreActive = !tabs.some((t) => itemActive(path, t));
+  const restOn = activeTab(rest, path);
   return (
     <>
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col border-r border-slate-200 bg-surface md:flex">
@@ -80,7 +81,7 @@ export function Nav({ role, name, logout, unread = 0 }: { role: Role; name: stri
             <div className="grid grid-cols-3 gap-2 px-4 pb-3">
               {rest.map((i) => (
                 <Link key={i.href} href={i.href}
-                  className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border text-xs font-semibold ${onPage(path, i.href) ? "border-ink bg-ink text-paper" : "border-slate-200 text-slate-800 active:bg-slate-100"}`}>
+                  className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl border text-xs font-semibold ${i.href === restOn ? "border-ink bg-ink text-paper" : "border-slate-200 text-slate-800 active:bg-slate-100"}`}>
                   <i.icon className="h-6 w-6" strokeWidth={1.75} />{i.label}
                 </Link>
               ))}

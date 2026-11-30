@@ -98,7 +98,17 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
               depots={depots.map((d) => ({ id: d.id, name: d.name, address: d.address, stock: Object.fromEntries(d.stock.map((s) => [s.supplyId, s.quantity])) }))}
               supplies={supplies.map((s) => ({ id: s.id, name: s.name, unit: s.unit }))}
             />
-            <input name="note" className="input" placeholder="Note (optional) – e.g. which job these are for" />
+            {jobs.length > 0 && (
+              <div>
+                <label className="label" htmlFor="pickup-job">For which job? (optional)</label>
+                <select id="pickup-job" name="assignmentId" className="input" defaultValue={active?.assignmentId ?? (jobs.length === 1 ? jobs[0].id : "")}>
+                  <option value="">Not for one job (general stock)</option>
+                  {jobs.map((j) => <option key={j.id} value={j.id}>{j.location.name} · {j.startTime}{lead && j.userId !== user.id ? ` · ${j.user?.name ?? "Open shift"}` : ""}</option>)}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">Supplies tied to a job count toward that client&apos;s costs.</p>
+              </div>
+            )}
+            <input name="note" className="input" placeholder="Note (optional)" />
           </GeoForm>
         </div>
       )}

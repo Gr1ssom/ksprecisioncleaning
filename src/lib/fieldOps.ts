@@ -2,6 +2,7 @@ import "server-only";
 import { admin, must } from "./supabase/server";
 import { fenceCheck } from "./geo";
 import { notifyLowStock } from "./notify";
+import { reorderCheck } from "./purchasing";
 import { afterCheckOut } from "./clientReports";
 import type { Profile } from "./types";
 import type { Assignment, Location, SupplyDepot } from "./types";
@@ -125,14 +126,19 @@ export async function runFieldOp(user: Profile, f: FieldOp, atIso: string) {
   }
 }
 
-/** Supply pickup (online only: it needs current stock). Returns whether it was inside the fence. */
-export async function pickup(user: Profile, depotId: string, geo: Geo, note: string | null, items: { supplyId: string; qty: number }[]) {
+/**
+ * Supply pickup (online only: it needs current stock). Returns whether it was inside the fence.
+ * `assignmentId` (optional) ties the supplies to a job, so their cost shows on that visit and client.
+ */
+export async function pickup(user: Profile, depotId: string, geo: Geo, note: string | null, items: { supplyId: string; qty: number }[], assignmentId: string | null = null) {
+  if (assignmentId) await jobFor(user, assignmentId); // only a job they may work on
   const depot = must(await admin().from("SupplyDepot").select("*").eq("id", depotId).single(), "pickup location") as SupplyDepot;
   const fence = fenceCheck(geo, depot);
   must(await admin().rpc("supply_pickup", {
     p_user: user.id, p_depot: depotId, p_lat: geo.lat, p_lng: geo.lng, p_acc: geo.acc,
-    p_distance: fence.distanceM, p_within: fence.withinFence, p_note: note, p_items: items,
+    p_distance: fence.distanceM, p_within: fence.withinFence, p_note: note, p_items: items, p_assignment: assignmentId,
   }), "pickup");
   await notifyLowStock(depotId, items.map((i) => i.supplyId));
+  await reorderCheck([depotId]);
   return fence;
 }
