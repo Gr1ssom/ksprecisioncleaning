@@ -84,7 +84,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
               <div className="space-y-1.5">
                 {overOn(isoDay(d)).map((o) => {
                   const text = <><TriangleAlert className="mr-0.5 inline h-3 w-3 align-[-1px]" />{o.uid === user.id ? "You're" : `${nameOf(o.uid).split(" ")[0]} is`} overbooked: {o.hours} of {o.limit} h</>;
-                  const cls = "block rounded-lg bg-amber-50 p-1.5 text-[11px] font-medium text-amber-800";
+                  const cls = "flex min-h-10 items-center rounded-lg bg-amber-50 px-1.5 py-1 text-[11px] font-medium text-amber-800";
                   // Managers open that person's day; field roles only their own.
                   return lead || o.uid === user.id
                     ? <Link key={o.uid} href={`/jobs/route?${new URLSearchParams({ ...(lead ? { who: o.uid } : {}), date: isoDay(d) })}`} className={cls}>{text}</Link>

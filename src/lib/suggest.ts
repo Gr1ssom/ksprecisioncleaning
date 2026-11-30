@@ -13,7 +13,7 @@ import type { Role } from "./session";
 export type JobDraft = { id?: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null };
 
 /**
- * People ranked for a job: everyone active who may work at that location (scope), scored on time
+ * Staff and trainers ranked for a job: everyone active who may work at that location (scope), scored on time
  * off, availability, overlapping jobs, projected week hours (worked so far + estimated hours of
  * their jobs still to come) and straight-line distance from their other jobs that day.
  */
@@ -21,7 +21,8 @@ export async function suggestPeople(job: JobDraft): Promise<{ fits: Fit[]; est: 
   const sb = admin();
   const { monday, sunday } = weekOf(job.date);
   const [ur, loc, rules] = await Promise.all([
-    sb.from("User").select("id, name, role").eq("active", true).order("name"),
+    // The people who do the cleaning: staff and trainers (managers and owners can still be picked by hand).
+    sb.from("User").select("id, name, role").eq("active", true).in("role", ["STAFF", "TRAINER"]).order("name"),
     sb.from("Location").select("latitude, longitude").eq("id", job.locationId).single(),
     getRules(),
   ]);

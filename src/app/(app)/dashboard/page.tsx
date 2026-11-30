@@ -248,7 +248,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Overbooked this week (estimated job hours over what they&apos;re available for):{" "}
           {overDays.map((x, i) => (
-            <span key={`${x.uid}${x.date}`}>{i > 0 && ", "}<Link className="underline underline-offset-2" href={`/jobs/route?who=${x.uid}&date=${x.date}`}>{(names[x.uid] ?? "Someone").split(" ")[0]} {new Date(x.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} {x.hours} of {x.limit} h</Link></span>
+            <span key={`${x.uid}${x.date}`}>{i > 0 && " "}<Link className="inline-flex min-h-10 items-center underline underline-offset-2" href={`/jobs/route?who=${x.uid}&date=${x.date}`}>{(names[x.uid] ?? "Someone").split(" ")[0]} {new Date(x.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} {x.hours} of {x.limit} h</Link></span>
           ))}
         </div>
       )}
