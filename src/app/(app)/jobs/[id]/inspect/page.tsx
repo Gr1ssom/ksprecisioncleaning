@@ -1,3 +1,4 @@
+import { canOpenLocation } from "@/lib/access";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { admin, must } from "@/lib/supabase/server";
@@ -14,13 +15,13 @@ import { InspectMap } from "./InspectMap";
 export const dynamic = "force-dynamic";
 
 export default async function InspectPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const { id } = await params;
   const sp = await searchParams;
   const sb = admin();
   const a = must(await sb.from("Assignment").select("*, location:Location(name), user:User!Assignment_userId_fkey(name), serviceType:ServiceType(name)").eq("id", id).maybeSingle(), "job") as
     (Assignment & { location: { name: string }; user: Pick<Profile, "name"> | null; serviceType: { name: string } | null }) | null;
-  if (!a) notFound();
+  if (!a || !(await canOpenLocation(me, a.locationId))) notFound();
   const [layouts, insp, staff] = await Promise.all([
     layoutsWithTasks(a.locationId, a.serviceTypeId),
     sb.from("Inspection").select("*, rooms:InspectionRoom(*)").eq("assignmentId", a.id).maybeSingle().then((r) => must(r, "inspection") as (Inspection & { rooms: InspectionRoom[] }) | null),

@@ -7,6 +7,8 @@ import { audit } from "@/lib/audit";
 import { leads, notify } from "@/lib/notify";
 import { fmtDate, today } from "@/lib/format";
 import type { Assignment, ShiftClaim, TimeOff } from "@/lib/types";
+import { locationManageable, scopeOf } from "@/lib/access";
+import { locationInScope } from "@/lib/scopeRules";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
 const refresh = () => revalidatePath("/", "layout");
@@ -17,7 +19,9 @@ const when = (j: Pick<Assignment, "date" | "startTime">) => `${fmtDate(j.date)} 
 export async function claimShift(assignmentId: string) {
   const me = await requireUser();
   const sb = admin();
-  const job = must(await sb.from("Assignment").select("id, userId, status, date, startTime, location:Location(name)").eq("id", assignmentId).single(), "job") as unknown as Assignment & { location: { name: string } };
+  const job = must(await sb.from("Assignment").select("id, userId, status, date, startTime, locationId, location:Location(name)").eq("id", assignmentId).single(), "job") as unknown as Assignment & { location: { name: string } };
+  // People limited to certain places can only ask for shifts there.
+  if (!locationInScope(await scopeOf(me.id, me.role), job.locationId)) redirect(`/jobs?error=${encodeURIComponent("That shift is at a location you aren't set up for. Ask your manager.")}`);
   if (job.userId || job.status !== "SCHEDULED") redirect(`/jobs/${assignmentId}?error=${encodeURIComponent("This shift was already taken.")}`);
   const ins = await sb.from("ShiftClaim").insert({ assignmentId, userId: me.id });
   if (ins.error && ins.error.code !== "23505") throw ins.error; // 23505 = already asked
@@ -30,8 +34,9 @@ export async function claimShift(assignmentId: string) {
 export async function decideClaim(claimId: string, approve: boolean) {
   const me = await requireUser("MANAGER");
   const sb = admin();
-  const c = must(await sb.from("ShiftClaim").select("*, user:User!ShiftClaim_userId_fkey(name), job:Assignment(id, userId, date, startTime, location:Location(name))").eq("id", claimId).single(), "request") as unknown as
+  const c = must(await sb.from("ShiftClaim").select("*, user:User!ShiftClaim_userId_fkey(name), job:Assignment(id, userId, date, startTime, locationId, location:Location(name))").eq("id", claimId).single(), "request") as unknown as
     ShiftClaim & { user: { name: string }; job: Assignment & { location: { name: string } } };
+  if (!(await locationManageable(me, c.job.locationId))) redirect(`/requests?error=${encodeURIComponent("That shift is at a location outside the ones you manage.")}`);
   if (c.status !== "PENDING") return refresh();
   const decided = { decidedById: me.id, decidedAt: new Date().toISOString() };
   if (approve) {

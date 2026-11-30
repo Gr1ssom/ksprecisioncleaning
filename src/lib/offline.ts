@@ -105,6 +105,7 @@ function describe(b: FieldOp) {
     case "checkOut": return "Check-out";
     case "startRoom": return "Room timer start";
     case "stopRoom": return "Room timer stop";
+    case "ackBriefing": return "Acknowledging what's new";
     case "setRoomTask": return `Task "${b.label}"`;
     case "finishRoom": return "Finish room";
     case "setTask": return "Checklist item";

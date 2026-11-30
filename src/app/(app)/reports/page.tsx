@@ -9,6 +9,7 @@ import { roomTimeReport } from "@/lib/reports";
 import { APP_TZ, hoursBetween, money, today } from "@/lib/format";
 import { PrintButton } from "./PrintButton";
 import { rateBook } from "@/lib/pricing";
+import { visibleLocationIds } from "@/lib/access";
 import { qualityByKey, type QualityRow, type RoomResult } from "@/lib/quality";
 
 function QualityTable({ title, rows, nameOf }: { title: string; rows: QualityRow[]; nameOf: (id: string) => string }) {
@@ -36,11 +37,13 @@ function QualityTable({ title, rows, nameOf }: { title: string; rows: QualityRow
 export const dynamic = "force-dynamic";
 
 export default async function Reports({ searchParams }: { searchParams: Promise<{ locationId?: string; days?: string }> }) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const sp = await searchParams;
   const days = Number(sp.days ?? 30);
   const sb = admin();
-  const locations = must(await sb.from("Location").select("*, client:Client(name)").eq("active", true).order("name"), "locations") as (Location & { client: Pick<Client, "name"> | null })[];
+  const locIds = await visibleLocationIds(me);
+  const locations = (must(await sb.from("Location").select("*, client:Client(name)").eq("active", true).order("name"), "locations") as (Location & { client: Pick<Client, "name"> | null })[])
+    .filter((l) => !locIds || locIds.includes(l.id));
   const loc = locations.find((l) => l.id === sp.locationId);
 
   // Company-wide: profitability per location
@@ -48,6 +51,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   const jobs = (must(await sb.from("Assignment")
     .select("*, location:Location(*), serviceType:ServiceType(name), timeEntry:TimeEntry(*, user:User!TimeEntry_userId_fkey(hourlyRate))")
     .gte("date", today(-days)).eq("status", "COMPLETED"), "jobs") as (Assignment & { location: Location; serviceType: Pick<ServiceType, "name"> | null; timeEntry: TE | TE[] | null })[])
+    .filter((j) => !locIds || locIds.includes(j.locationId))
     .map((j) => ({ ...j, timeEntry: Array.isArray(j.timeEntry) ? j.timeEntry[0] ?? null : j.timeEntry }));
   const rate = await rateBook();
   const bySvc = new Map<string, { visits: number; revenue: number; hours: number }>();
@@ -71,13 +75,14 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     per.set(j.locationId, e);
   }
   const rows = [...per.values()].sort((a, b) => b.revenue - a.revenue);
-  const missed = (await sb.from("Assignment").select("id", { count: "exact", head: true }).gte("date", today(-days)).eq("status", "MISSED")).count ?? 0;
+  const mq = sb.from("Assignment").select("id", { count: "exact", head: true }).gte("date", today(-days)).eq("status", "MISSED");
+  const missed = (await (locIds ? mq.in("locationId", locIds) : mq)).count ?? 0;
   // Quality: finished inspections' rooms and client ratings in the window, by cleaner and by location.
   const since = new Date(Date.now() - days * 86400_000).toISOString();
   const [qRooms, qRatings, people] = await Promise.all([
     sb.from("InspectionRoom").select("result, inspection:Inspection!inner(cleanerId, locationId, completedAt)").not("inspection.completedAt", "is", null).gte("inspection.completedAt", since)
-      .then((r) => must(r, "inspections") as unknown as { result: RoomResult; inspection: { cleanerId: string | null; locationId: string } }[]),
-    sb.from("VisitFeedback").select("rating, cleanerId, locationId").gte("updatedAt", since).then((r) => must(r, "ratings") as { rating: number; cleanerId: string | null; locationId: string }[]),
+      .then((r) => (must(r, "inspections") as unknown as { result: RoomResult; inspection: { cleanerId: string | null; locationId: string } }[]).filter((x) => !locIds || locIds.includes(x.inspection.locationId))),
+    sb.from("VisitFeedback").select("rating, cleanerId, locationId").gte("updatedAt", since).then((r) => (must(r, "ratings") as { rating: number; cleanerId: string | null; locationId: string }[]).filter((x) => !locIds || locIds.includes(x.locationId))),
     sb.from("User").select("id, name").then((r) => must(r, "team") as { id: string; name: string }[]),
   ]);
   const byCleaner = qualityByKey(qRooms.map((x) => ({ key: x.inspection.cleanerId, result: x.result })), qRatings.map((x) => ({ key: x.cleanerId, rating: x.rating })));

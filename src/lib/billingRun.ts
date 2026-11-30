@@ -68,7 +68,7 @@ export async function syncWavePaid(actor: Actor): Promise<{ skipped?: boolean; c
   let paid = 0;
   for (const inv of sent) {
     if (!wavePaid(status[inv.waveInvoiceId!])) continue;
-    const upd = must(await sb.from("Invoice").update({ status: "PAID" }).eq("id", inv.id).eq("status", "SENT").select("id"), "mark paid") as { id: string }[];
+    const upd = must(await sb.from("Invoice").update({ status: "PAID", paidAt: new Date().toISOString() }).eq("id", inv.id).eq("status", "SENT").select("id"), "mark paid") as { id: string }[];
     if (!upd.length) continue;
     paid++;
     await audit(actor, actor ? "invoice.paid" : "auto.invoice.paid", "Invoice", inv.id, `${inv.number}: sent → paid (Wave says paid, ${money(inv.total)})`, { before: { status: "SENT" }, after: { status: "PAID" } });

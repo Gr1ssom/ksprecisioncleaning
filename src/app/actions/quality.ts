@@ -14,14 +14,17 @@ import { createMonthlyDrafts, syncWavePaid } from "@/lib/billingRun";
 import { parseTemplate } from "@/lib/templates";
 import { today } from "@/lib/format";
 import type { Assignment, Client, Inspection, InspectionRoom, Issue } from "@/lib/types";
+import { assertJob, assertLocation, canOpenClient, scopeOf } from "@/lib/access";
+import type { Role } from "@/lib/session";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
 const isDate = (v: string | null) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 // ---------- Inspections ----------
-async function inspectionFor(assignmentId: string, me: { id: string }) {
+async function inspectionFor(assignmentId: string, me: { id: string; role: Role }) {
   const sb = admin();
   const a = must(await sb.from("Assignment").select("id, userId, locationId, status").eq("id", assignmentId).single(), "job") as Pick<Assignment, "id" | "userId" | "locationId" | "status">;
+  await assertLocation(me, a.locationId); // managers inspect only where they manage
   await sb.from("Inspection").upsert({ assignmentId: a.id, inspectorId: me.id, cleanerId: a.userId, locationId: a.locationId }, { onConflict: "assignmentId", ignoreDuplicates: true });
   return { a, insp: must(await sb.from("Inspection").select("*").eq("assignmentId", a.id).single(), "inspection") as Inspection };
 }
@@ -84,6 +87,7 @@ export async function followUpFromIssue(form: FormData) {
   const me = await requireUser("MANAGER");
   const issue = must(await admin().from("Issue").select("*, location:Location(name)").eq("id", String(form.get("issueId"))).single(), "issue") as Issue & { location: { name: string } | null };
   if (!issue.locationId) redirect(`/issues?error=${encodeURIComponent("Pick a location on the issue first: a re-clean needs a place.")}`);
+  await assertLocation(me, issue.locationId);
   const date = s(form, "date");
   const id = await createFollowUp(me, {
     locationId: issue.locationId!, date: isDate(date) ? date! : today(1), userId: s(form, "userId"), startTime: s(form, "startTime"),
@@ -97,13 +101,15 @@ export async function followUpFromIssue(form: FormData) {
 
 // ---------- Visit reports ----------
 export async function makeReportLink(assignmentId: string) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
+  await assertJob(me, assignmentId);
   await ensureReport(assignmentId);
   revalidatePath(`/jobs/${assignmentId}`);
 }
 
 export async function emailReport(assignmentId: string): Promise<{ error?: string; ok?: boolean }> {
   const me = await requireUser("MANAGER");
+  await assertJob(me, assignmentId);
   const err = await emailVisitReport(assignmentId);
   if (!err) await audit(me, "report.email", "Assignment", assignmentId, "Emailed the visit report to the client");
   revalidatePath(`/jobs/${assignmentId}`);
@@ -123,6 +129,7 @@ export async function rotatePortalToken(clientId: string) {
 export async function emailPortalLink(clientId: string): Promise<{ error?: string; ok?: boolean }> {
   const me = await requireUser("MANAGER");
   const c = must(await admin().from("Client").select("*").eq("id", clientId).single(), "client") as Client;
+  if (!(await canOpenClient(me, clientId))) return { error: "That is outside the clients and locations you manage. Ask the owner." };
   const to = c.reportEmail || c.email;
   if (!emailConfigured()) return { error: "Email isn't set up yet. Copy or text the link instead." };
   if (!to) return { error: "This client has no email. Add one, then send again." };
@@ -143,6 +150,7 @@ export async function emailPortalLink(clientId: string): Promise<{ error?: strin
 export async function saveJobTemplate(form: FormData) {
   const me = await requireUser("MANAGER");
   const id = String(form.get("locationId"));
+  await assertLocation(me, id);
   const sb = admin();
   const prev = must(await sb.from("Location").select("name, jobTemplate").eq("id", id).single(), "location") as { name: string; jobTemplate: unknown };
   const tpl = parseTemplate({
@@ -159,6 +167,8 @@ export async function saveJobTemplate(form: FormData) {
 // ---------- Billing ----------
 export async function runMonthlyDrafts() {
   const me = await requireUser("MANAGER");
+  // Monthly drafts cover every client, so a manager limited to some clients can't run them.
+  if (await scopeOf(me.id, me.role)) redirect(`/invoices?error=${encodeURIComponent("Monthly drafts cover every client. Ask the owner, or make invoices for your clients one by one.")}`);
   const r = await createMonthlyDrafts(me, { claim: false });
   revalidatePath("/invoices");
   redirect(`/invoices?drafts=${r.invoices}&unpriced=${r.unpriced}&label=${encodeURIComponent(r.label)}`);

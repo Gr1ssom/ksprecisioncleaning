@@ -1,3 +1,4 @@
+import { scopeOf } from "@/lib/access";
 import Link from "next/link";
 import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
@@ -10,18 +11,21 @@ export const dynamic = "force-dynamic";
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default async function Requests({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
+  const scope = await scopeOf(me.id, me.role);
   const sp = await searchParams;
   const sb = admin();
   const [tr, cr, ur, ar, jr] = await Promise.all([
     sb.from("TimeOff").select("*, user:User!TimeOff_userId_fkey(name)").gte("endDate", today()).in("status", ["PENDING", "APPROVED"]).order("startDate"),
-    sb.from("ShiftClaim").select("*, user:User!ShiftClaim_userId_fkey(name), job:Assignment(id, date, startTime, endTime, location:Location(name))").eq("status", "PENDING").order("createdAt"),
+    sb.from("ShiftClaim").select("*, user:User!ShiftClaim_userId_fkey(name), job:Assignment(id, date, startTime, endTime, locationId, location:Location(name))").eq("status", "PENDING").order("createdAt"),
     sb.from("User").select("id, name").eq("active", true).order("name"),
     sb.from("Availability").select("*"),
     sb.from("Assignment").select("id, date, userId").gte("date", today()).neq("status", "CANCELLED"),
   ]);
   const off = must(tr, "time off") as (TimeOff & { user: Pick<Profile, "name"> })[];
-  const claims = must(cr, "shift requests") as (ShiftClaim & { user: Pick<Profile, "name">; job: Assignment & { location: { name: string } } })[];
+  // A limited manager decides shift requests only for their locations.
+  const claims = (must(cr, "shift requests") as (ShiftClaim & { user: Pick<Profile, "name">; job: Assignment & { location: { name: string } } })[])
+    .filter((c) => !scope || scope.locationIds.includes(c.job.locationId));
   const team = must(ur, "team") as Pick<Profile, "id" | "name">[];
   const avail = must(ar, "availability") as AvailabilityRow[];
   const jobs = must(jr, "jobs") as Pick<Assignment, "id" | "date" | "userId">[];

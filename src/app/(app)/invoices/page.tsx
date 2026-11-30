@@ -5,22 +5,26 @@ import { requireUser } from "@/lib/auth";
 import { Badge, Empty, PageHeader, Stat } from "@/components/ui";
 import { fmtDate, money, today } from "@/lib/format";
 import { waveConfigured } from "@/lib/wave";
+import { visibleClientIds } from "@/lib/access";
 import { checkWaveNow, runMonthlyDrafts } from "@/app/actions/quality";
 import { FilePlus2, RefreshCw } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function Invoices({ searchParams }: { searchParams: Promise<{ drafts?: string; unpriced?: string; label?: string; wave?: string }> }) {
-  await requireUser("MANAGER");
+export default async function Invoices({ searchParams }: { searchParams: Promise<{ drafts?: string; unpriced?: string; label?: string; wave?: string; error?: string }> }) {
+  const me = await requireUser("MANAGER");
   const sp = await searchParams;
   const wave = waveConfigured();
-  const invoices = must(await admin().from("Invoice").select("*, client:Client(*)").order("createdAt", { ascending: false }), "invoices") as (Invoice & { client: Client })[];
+  const clientIds = await visibleClientIds(me);
+  const iq = admin().from("Invoice").select("*, client:Client(*)").order("createdAt", { ascending: false });
+  const invoices = must(await (clientIds ? iq.in("clientId", clientIds) : iq), "invoices") as (Invoice & { client: Client })[];
   const now = today();
   const sum = (st: string) => invoices.filter((i) => i.status === st).reduce((s, i) => s + Number(i.total), 0);
   const overdue = invoices.filter((i) => i.status === "SENT" && i.dueDate < now);
   return (
     <>
       <PageHeader title="Invoices" subtitle={wave ? "Connected to Wave · paid status checked about once an hour" : "Wave not connected yet – invoices save as drafts"} action={<Link href="/invoices/new" className="btn-primary">New invoice</Link>} />
+      {sp.error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
       {sp.drafts != null && (
         <div className={`mb-4 rounded-xl p-3 text-sm ${Number(sp.drafts) ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
           {Number(sp.drafts) ? `Made ${sp.drafts} draft invoice${sp.drafts === "1" ? "" : "s"} for visits through ${sp.label}. Check each one, then send it.` : `No unbilled, priced visits before this month, so no drafts were made.`}

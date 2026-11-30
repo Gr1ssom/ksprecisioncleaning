@@ -9,6 +9,9 @@ import { rateBook } from "@/lib/pricing";
 import { audit } from "@/lib/audit";
 import { ensureWaveCustomer, sendWaveInvoice, waveConfigured } from "@/lib/wave";
 import type { Assignment, Client, Invoice, Location, ServiceType } from "@/lib/types";
+import { canOpenClient, scopeOf } from "@/lib/access";
+
+const OUTSIDE = "That client is outside the clients and locations you manage. Ask the owner.";
 
 type Visit = Assignment & { location: Location; serviceType: ServiceType | null };
 
@@ -18,10 +21,12 @@ export async function createInvoice(form: FormData) {
   const sb = admin();
   const clientId = String(form.get("clientId"));
   const ids = form.getAll("assignmentId").map(String);
+  if (!(await canOpenClient(me, clientId))) redirect(`/invoices/new?error=${encodeURIComponent(OUTSIDE)}`);
+  const scope = await scopeOf(me.id, me.role);
   const visits = (ids.length
     ? must(await sb.from("Assignment").select("*, location:Location!inner(*), serviceType:ServiceType(*)")
         .in("id", ids).is("invoiceId", null).eq("noCharge", false).eq("location.clientId", clientId).order("date"), "visits")
-    : []) as Visit[];
+    : [] as Visit[]).filter((v: Visit) => !scope || scope.locationIds.includes(v.locationId)) as Visit[];
   const rate = await rateBook();
   // One line per location + service type, priced from the client's rate for that service.
   const { lines, unpriced } = invoiceLines(visits, (svc) => rate(clientId, svc));
@@ -52,6 +57,7 @@ export async function sendInvoiceToWave(id: string) {
   const me = await requireUser("MANAGER");
   const sb = admin();
   const inv = must(await sb.from("Invoice").select("*, client:Client(*)").eq("id", id).single(), "invoice") as Invoice & { client: Client };
+  if (!(await canOpenClient(me, inv.clientId))) throw new Error(OUTSIDE);
   const fail = async (waveError: string) => { await sb.from("Invoice").update({ waveError }).eq("id", id); revalidatePath(`/invoices/${id}`); };
   if (!waveConfigured()) return fail("Wave isn't connected. Add WAVE_ACCESS_TOKEN and WAVE_BUSINESS_ID, then send again.");
   if (!inv.client.email) return fail("This client has no email. Add one on the client, then send again.");
@@ -77,8 +83,10 @@ export async function sendInvoiceToWave(id: string) {
 export async function setInvoiceStatus(id: string, status: "PAID" | "VOID" | "SENT") {
   const me = await requireUser("MANAGER");
   const sb = admin();
-  const prev = must(await sb.from("Invoice").select("number, status").eq("id", id).single(), "invoice") as { number: string; status: string };
-  must(await sb.from("Invoice").update({ status }).eq("id", id), "update invoice");
+  const prev = must(await sb.from("Invoice").select("number, status, clientId").eq("id", id).single(), "invoice") as { number: string; status: string; clientId: string };
+  if (!(await canOpenClient(me, prev.clientId))) throw new Error(OUTSIDE);
+  // The paid date is when it was marked paid, so "paid this month" follows the money, not the issue date.
+  must(await sb.from("Invoice").update({ status, paidAt: status === "PAID" ? new Date().toISOString() : null }).eq("id", id), "update invoice");
   // Voiding frees its visits to be billed again.
   if (status === "VOID") must(await sb.from("Assignment").update({ invoiceId: null }).eq("invoiceId", id), "release visits");
   await audit(me, `invoice.${status.toLowerCase()}`, "Invoice", id, `${prev.number}: ${prev.status.toLowerCase()} → ${status.toLowerCase()}`, { before: { status: prev.status }, after: { status } });
