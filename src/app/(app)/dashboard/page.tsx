@@ -171,7 +171,9 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   const errorsWeek = owner ? ((await sb.from("AppError").select("id", { count: "exact", head: true }).gte("at", todayUTC(-7).toISOString())).count ?? 0) : 0;
   const unbilled = (must(r8, "unbilled") as unknown as { locationId: string; serviceTypeId: string | null; location: { clientId: string | null } }[]).filter((a) => inLoc(a.locationId));
   const shiftsOpen = must(r10, "shifts") as (Shift & { user: Pick<Profile, "name"> })[];
-  const requests = (r11.count ?? 0) + (r12.count ?? 0);
+  // New client requests from the portal (only clients this manager looks after).
+  const clientAsks = (must(await sb.from("ClientRequest").select("clientId").eq("status", "NEW"), "client requests") as { clientId: string }[]).filter((r) => inClient(r.clientId)).length;
+  const requests = (r11.count ?? 0) + (r12.count ?? 0) + clientAsks;
   const unapprovedAll = unapproved + (r13.count ?? 0);
   const ahead = (must(r14, "upcoming") as { userId: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null }[]).filter((a) => inLoc(a.locationId));
   // Job length from history feeds the week's load (overtime warning and overbooked days).
@@ -239,7 +241,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
         <Link href="/time" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><Clock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{unapprovedAll} time entries waiting for approval →</Link>
       )}
       {requests > 0 && (
-        <Link href="/requests" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CalendarClock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{requests} request{requests === 1 ? "" : "s"} for time off or open shifts to decide →</Link>
+        <Link href="/requests" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CalendarClock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{requests} request{requests === 1 ? "" : "s"} to decide{clientAsks ? ` (${clientAsks} from clients)` : ""} →</Link>
       )}
       {drafts.map((o) => (
         <Link key={o.id} href="/inventory/orders" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><ShoppingCart className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Draft order {o.number} for {o.depot.name}: {o.lines.length} item{o.lines.length === 1 ? "" : "s"} to review and order →</Link>
