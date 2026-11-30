@@ -28,7 +28,15 @@ import { ShareLink } from "@/components/ShareLink";
 import { baseUrl, emailConfigured } from "@/lib/email";
 import { emailReport, makeReportLink } from "@/app/actions/quality";
 import { reportRecipient } from "@/lib/clientReports";
-import type { Inspection, VisitFeedback, VisitReport } from "@/lib/types";
+import type { Inspection, JobSeries, SeriesLink, VisitFeedback, VisitReport } from "@/lib/types";
+import { estimatesFor, estKey } from "@/lib/estimates";
+import { fmtMinutes } from "@/lib/estimate";
+import { suggestPeople } from "@/lib/suggest";
+import { describeSeries } from "@/lib/series";
+import { assignJob, skipVisit } from "@/app/actions/plan";
+import { money } from "@/lib/format";
+import { Repeat } from "lucide-react";
+import { SuggestionList } from "../Suggestions";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +90,17 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     raw.location.clientId ? sb.from("Client").select("name, email, reportEmail, reportsEnabled").eq("id", raw.location.clientId).maybeSingle().then((r) => must(r, "client") as { name: string; email: string | null; reportEmail: string | null; reportsEnabled: boolean } | null) : null,
     baseUrl(),
   ]) : [null, null, null, [], null, null, ""];
+  // Phase 4: how long it usually takes, its series, who fits it best, and supplies picked up for it.
+  const link = raw as unknown as SeriesLink;
+  const [estMap, series, suggested, supplies] = await Promise.all([
+    estimatesFor([a]),
+    mgr && link.seriesId ? sb.from("JobSeries").select("*").eq("id", link.seriesId).maybeSingle().then((r) => must(r, "series") as JobSeries | null) : null,
+    mgr && mayWork && a.status === "SCHEDULED" ? suggestPeople(a) : null,
+    mgr ? sb.from("StockMovement").select("delta, supply:Supply(name, unit, unitCost)").eq("assignmentId", a.id).eq("reason", "PICKUP")
+      .then((r) => must(r, "supplies") as unknown as { delta: number; supply: { name: string; unit: string; unitCost: number } }[]) : [],
+  ]);
+  const est = estMap.get(estKey(a.locationId, a.serviceTypeId)) ?? null;
+  const supplyCost = supplies.reduce((t, m) => t + -m.delta * Number(m.supply.unitCost), 0);
   // Managers see problems with who's on this job (time off, availability, overlap, overtime).
   const warnings = mgr && a.userId && a.status === "SCHEDULED" ? await clashesFor(a, a.userId) : [];
   const photos: Record<string, { id: string; kind: "before" | "after"; url: string }[]> = {};
@@ -150,9 +169,33 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       )}
 
+      {series && (
+        <div className="card mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>
+            <Repeat className="mr-1 inline h-4 w-4 align-[-3px]" />Repeating: <b>{describeSeries(series)}</b> at {series.startTime}
+            {link.detached && <span className="text-slate-500"> · this visit was changed on its own</span>}
+          </span>
+          <span className="flex flex-wrap gap-2">
+            <Link href={`/jobs/series/${series.id}`} className="btn-secondary">Edit series</Link>
+            {mayWork && a.status === "SCHEDULED" && <form action={skipVisit.bind(null, a.id, true)}><button className="btn-secondary">Skip this date</button></form>}
+            {mayWork && a.status === "CANCELLED" && a.date >= today() && <form action={skipVisit.bind(null, a.id, false)}><button className="btn-secondary">Put back</button></form>}
+          </span>
+        </div>
+      )}
+      {suggested && (
+        <details className="card mb-4" open={!a.userId}>
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">{a.userId ? "Suggest someone else" : "Who fits best"}</summary>
+          <p className="muted mb-2 mt-1">Ranked on time off, availability, other jobs that day, hours that week and distance from their other jobs.</p>
+          <SuggestionList fits={suggested.fits.filter((f) => f.id !== a.userId)} right={(f) => (
+            <form action={assignJob.bind(null, a.id, f.id)}><button className={f.blocked ? "btn-secondary" : "btn-success"}>Assign</button></form>
+          )} />
+        </details>
+      )}
+
       <div className="mb-5 grid gap-3 md:grid-cols-3">
         <div className="card md:col-span-2">
           <div className="text-xs text-slate-500">{a.location.address}</div>
+          {est && <p className="mt-1 text-sm text-slate-600">Usually takes about <b>{fmtMinutes(est.minutes)}</b>{est.source === "history" ? ` (from ${est.visits} past visit${est.visits === 1 ? "" : "s"})` : " (from the floor plan's task times)"}</p>}
           {a.location.accessNotes && (seeAccess
             ? <p className="mt-2 text-sm"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{a.location.accessNotes}</p>
             : mine && a.status === "SCHEDULED" && <p className="mt-2 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of the job.</p>)}
@@ -185,6 +228,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       </div>
 
+      {mgr && supplies.length > 0 && (
+        <section className="card mb-6 text-sm">
+          <div className="flex items-center justify-between gap-2"><h2 className="h2">Supplies for this visit</h2><b className="tabular-nums">{money(supplyCost)}</b></div>
+          <ul className="mt-2 divide-y divide-slate-100">
+            {supplies.map((m, i) => <li key={i} className="flex justify-between py-1.5"><span>{-m.delta} {m.supply.unit} {m.supply.name}</span><span className="tabular-nums text-slate-500">{money(-m.delta * Number(m.supply.unitCost))}</span></li>)}
+          </ul>
+        </section>
+      )}
       {mgr && (a.status === "COMPLETED" || a.status === "IN_PROGRESS") && (
         <section className="mb-6 grid gap-3 md:grid-cols-2">
           <div className="card">

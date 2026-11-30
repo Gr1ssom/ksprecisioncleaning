@@ -1,9 +1,12 @@
+import { Navigation, ShoppingCart } from "lucide-react";
 import { CalendarClock, Clock, MapPin, Megaphone, Package, TriangleAlert } from "lucide-react";
 import { ShiftCard } from "@/components/ShiftCard";
 import { weekHours, weekOf } from "@/lib/work";
 import { getRules } from "@/lib/settings";
 import { payrollFor } from "@/lib/payroll";
-import { jobHours } from "@/lib/worktime";
+import { weekdayOf, type Availability } from "@/lib/worktime";
+import { estimatesFor, estKey } from "@/lib/estimates";
+import { loadHours, overbooked } from "@/lib/estimate";
 import Link from "next/link";
 import { admin, must } from "@/lib/supabase/server";
 import type { Announcement, Assignment, Checkin, Invoice, Location, Profile, Shift, StockLevel, Supply, SupplyDepot, TimeEntry } from "@/lib/types";
@@ -76,7 +79,10 @@ async function StaffDash({ userId, role }: { userId: string; role: Role }) {
         <Stat label="Next 7 days" value={upcoming.length} hint="scheduled jobs" />
       </div>
       <section>
-        <h2 className="h2 mb-2">Today</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="h2">Today</h2>
+          {jobs.length > 0 && <Link href="/jobs/route" className="btn-secondary"><Navigation className="h-4 w-4" />Route for the day</Link>}
+        </div>
         {jobs.length ? <JobList jobs={jobs} /> : <Empty>No jobs today. Enjoy the day off!</Empty>}
       </section>
       {upcoming.length > 0 && (
@@ -140,7 +146,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
     sb.from("TimeOff").select("id", { count: "exact", head: true }).eq("status", "PENDING"),
     sb.from("ShiftClaim").select("id", { count: "exact", head: true }).eq("status", "PENDING"),
     sb.from("Shift").select("id", { count: "exact", head: true }).eq("approved", false).not("clockOut", "is", null),
-    sb.from("Assignment").select("userId, date, startTime, endTime").gte("date", today()).lte("date", wk.sunday).eq("status", "SCHEDULED").not("userId", "is", null),
+    sb.from("Assignment").select("userId, locationId, serviceTypeId, date, startTime, endTime").gte("date", today()).lte("date", wk.sunday).eq("status", "SCHEDULED").not("userId", "is", null),
     // Owner only: profit by client needs pay rates.
     owner ? sb.from("Assignment").select("serviceTypeId, location:Location!inner(clientId, client:Client(name)), timeEntry:TimeEntry(clockIn, clockOut, user:User!TimeEntry_userId_fkey(hourlyRate))").eq("status", "COMPLETED").eq("noCharge", false).gte("date", monthStart) : null,
   ]);
@@ -167,15 +173,27 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   const shiftsOpen = must(r10, "shifts") as (Shift & { user: Pick<Profile, "name"> })[];
   const requests = (r11.count ?? 0) + (r12.count ?? 0);
   const unapprovedAll = unapproved + (r13.count ?? 0);
-  const ahead = must(r14, "upcoming") as { userId: string; date: string; startTime: string; endTime: string | null }[];
+  const ahead = (must(r14, "upcoming") as { userId: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null }[]).filter((a) => inLoc(a.locationId));
+  // Job length from history feeds the week's load (overtime warning and overbooked days).
+  const [ests, availRows, drafts] = await Promise.all([
+    estimatesFor(ahead),
+    ahead.length ? sb.from("Availability").select("userId, weekday, available, startTime, endTime").in("userId", [...new Set(ahead.map((a) => a.userId))]).then((r) => must(r, "availability") as (Availability & { userId: string })[]) : [],
+    sb.from("PurchaseOrder").select("id, number, depot:SupplyDepot(name), lines:PurchaseOrderLine(id)").eq("status", "DRAFT").then((r) => (must(r, "orders") as unknown as { id: string; number: string; depot: { name: string }; lines: { id: string }[] }[]).filter((o) => o.lines.length)),
+  ]);
+  const hrs = (a: (typeof ahead)[number]) => loadHours(a, ests.get(estKey(a.locationId, a.serviceTypeId)) ?? null);
+  const overDays = [...new Set(ahead.map((a) => `${a.userId}|${a.date}`))].flatMap((k) => {
+    const [uid, date] = k.split("|");
+    const o = overbooked(ahead.filter((a) => a.userId === uid && a.date === date).reduce((t, a) => t + hrs(a), 0), availRows.find((x) => x.userId === uid && x.weekday === weekdayOf(date)));
+    return o.over ? [{ uid, date, ...o }] : [];
+  }).sort((x, y) => x.date.localeCompare(y.date));
   const rules = await getRules();
   const team = [...new Set([...shiftsOpen.map((s) => s.userId), ...ahead.map((a) => a.userId), ...onClock.map((e) => e.userId)])];
   const worked = await weekHours(team);
   const names = Object.fromEntries([...shiftsOpen.map((s) => [s.userId, s.user.name]), ...onClock.map((e) => [e.userId, e.user.name])]);
-  const nearOT = team.map((id) => ({ id, h: (worked[id] ?? 0) + ahead.filter((a) => a.userId === id).reduce((s, a) => s + jobHours(a), 0) }))
+  const nearOT = team.map((id) => ({ id, h: (worked[id] ?? 0) + ahead.filter((a) => a.userId === id).reduce((s, a) => s + hrs(a), 0) }))
     .filter((x) => x.h > rules.overtimeHours - 2);
-  if (nearOT.some((x) => !names[x.id])) {
-    const rows = must(await sb.from("User").select("id, name").in("id", nearOT.map((x) => x.id)), "team") as Pick<Profile, "id" | "name">[];
+  if ([...nearOT.map((x) => x.id), ...overDays.map((x) => x.uid)].some((id) => !names[id])) {
+    const rows = must(await sb.from("User").select("id, name").in("id", [...new Set([...nearOT.map((x) => x.id), ...overDays.map((x) => x.uid)])]), "team") as Pick<Profile, "id" | "name">[];
     for (const r of rows) names[r.id] = r.name;
   }
   const low = stock.filter((s) => s.quantity <= s.supply.reorderAt);
@@ -222,6 +240,17 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
       )}
       {requests > 0 && (
         <Link href="/requests" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><CalendarClock className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{requests} request{requests === 1 ? "" : "s"} for time off or open shifts to decide →</Link>
+      )}
+      {drafts.map((o) => (
+        <Link key={o.id} href="/inventory/orders" className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><ShoppingCart className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Draft order {o.number} for {o.depot.name}: {o.lines.length} item{o.lines.length === 1 ? "" : "s"} to review and order →</Link>
+      ))}
+      {overDays.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Overbooked this week (estimated job hours over what they&apos;re available for):{" "}
+          {overDays.map((x, i) => (
+            <span key={`${x.uid}${x.date}`}>{i > 0 && " "}<Link className="inline-flex min-h-10 items-center underline underline-offset-2" href={`/jobs/route?who=${x.uid}&date=${x.date}`}>{(names[x.uid] ?? "Someone").split(" ")[0]} {new Date(x.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} {x.hours} of {x.limit} h</Link></span>
+          ))}
+        </div>
       )}
       {nearOT.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">

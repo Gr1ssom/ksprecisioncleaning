@@ -74,7 +74,15 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     }
     per.set(j.locationId, e);
   }
-  const rows = [...per.values()].sort((a, b) => b.revenue - a.revenue);
+  // Supplies picked up for these visits (pickups tied to a job), at today's unit cost.
+  const jobIds = jobs.map((j) => j.id);
+  const moves = (await Promise.all(Array.from({ length: Math.ceil(jobIds.length / 300) }, (_, i) =>
+    sb.from("StockMovement").select("assignmentId, delta, supply:Supply(unitCost)").eq("reason", "PICKUP").in("assignmentId", jobIds.slice(i * 300, i * 300 + 300))
+      .then((r) => must(r, "supplies") as unknown as { assignmentId: string; delta: number; supply: { unitCost: number } }[])))).flat();
+  const locOf = new Map(jobs.map((j) => [j.id, j.locationId]));
+  const supplyBy = new Map<string, number>();
+  for (const m of moves) { const l = locOf.get(m.assignmentId)!; supplyBy.set(l, (supplyBy.get(l) ?? 0) + -m.delta * Number(m.supply.unitCost)); }
+  const rows = [...per.entries()].map(([id, r]) => ({ ...r, supplies: supplyBy.get(id) ?? 0 })).sort((a, b) => b.revenue - a.revenue);
   const mq = sb.from("Assignment").select("id", { count: "exact", head: true }).gte("date", today(-days)).eq("status", "MISSED");
   const missed = (await (locIds ? mq.in("locationId", locIds) : mq)).count ?? 0;
   // Quality: finished inspections' rooms and client ratings in the window, by cleaner and by location.
@@ -121,7 +129,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
             <Stat label="Completed visits" value={jobs.length} />
             <Stat label="Missed" value={missed} tone={missed ? "red" : "slate"} />
             <Stat label="On-time arrival" value={timed ? `${Math.round((onTime / timed) * 100)}%` : "—"} hint="within 10 min of start" />
-            <Stat label="Gross margin" value={(() => { const r = rows.reduce((s, x) => s + x.revenue, 0); const l = rows.reduce((s, x) => s + x.labor, 0); return r ? `${Math.round(((r - l) / r) * 100)}%` : "—"; })()} hint="revenue less labor" />
+            <Stat label="Gross margin" value={(() => { const r = rows.reduce((s, x) => s + x.revenue, 0); const l = rows.reduce((s, x) => s + x.labor + x.supplies, 0); return r ? `${Math.round(((r - l) / r) * 100)}%` : "—"; })()} hint="revenue less labor and supplies" />
           </div>
           <h2 className="h2 mb-2">Quality</h2>
           <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -141,13 +149,13 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
           <h2 className="h2 mb-2 mt-6">By location</h2>
           <div className="card overflow-x-auto p-0">
             <table className="tbl">
-              <thead><tr><th>Location</th><th className="text-right">Visits</th><th className="text-right">Revenue</th><th className="text-right">Hours</th><th className="text-right">Labor</th><th className="text-right">Margin</th><th className="text-right">$/hour</th></tr></thead>
+              <thead><tr><th>Location</th><th className="text-right">Visits</th><th className="text-right">Revenue</th><th className="text-right">Hours</th><th className="text-right">Labor</th><th className="text-right">Supplies</th><th className="text-right">Margin</th><th className="text-right">$/hour</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.name}>
                     <td className="font-medium">{r.name}</td><td className="text-right">{r.visits}</td><td className="text-right">{money(r.revenue)}</td>
-                    <td className="text-right">{r.hours.toFixed(1)}</td><td className="text-right">{money(r.labor)}</td>
-                    <td className={`text-right font-semibold ${r.revenue - r.labor < 0 ? "text-red-600" : "text-emerald-600"}`}>{money(r.revenue - r.labor)}</td>
+                    <td className="text-right">{r.hours.toFixed(1)}</td><td className="text-right">{money(r.labor)}</td><td className="text-right">{money(r.supplies)}</td>
+                    <td className={`text-right font-semibold ${r.revenue - r.labor - r.supplies < 0 ? "text-red-600" : "text-emerald-600"}`}>{money(r.revenue - r.labor - r.supplies)}</td>
                     <td className="text-right">{r.hours ? money(r.revenue / r.hours) : "—"}</td>
                   </tr>
                 ))}

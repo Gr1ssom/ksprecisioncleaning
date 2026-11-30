@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { admin, must } from "@/lib/supabase/server";
 import { leads, notify } from "@/lib/notify";
-import { getRules } from "@/lib/settings";
+import { getRules, getSetting, setSettings } from "@/lib/settings";
+import { topUpSeries } from "@/lib/seriesJobs";
+import { reorderCheck } from "@/lib/purchasing";
 import { fromLocalInput, localDate, today } from "@/lib/format";
 import { createMonthlyDrafts, syncWavePaid } from "@/lib/billingRun";
 import type { Assignment, Shift } from "@/lib/types";
@@ -65,7 +67,15 @@ export async function POST(req: Request) {
   if (new Date(now).getUTCMinutes() < 5) {
     try { wave = await syncWavePaid(null); } catch (e) { errors.push(`Checking Wave for paid invoices failed: ${(e as Error).message}`); }
   }
+  // Once a Chicago day: top up repeating jobs to 8 weeks ahead (each slot is made once, so a
+  // repeat run adds nothing) and put anything low on the depots' draft purchase orders.
+  let series: number | null = null, reorder: number | null = null;
+  if ((await getSetting<string>("dailyPlanRun")) !== day) {
+    await setSettings({ dailyPlanRun: day });
+    try { series = await topUpSeries(); } catch (e) { errors.push(`Topping up repeating jobs failed: ${(e as Error).message}`); }
+    reorder = await reorderCheck();
+  }
   // Thrown after the alerts went out, so the error lands on Activity without blocking them.
   if (errors.length) throw new Error(errors.join(" "));
-  return NextResponse.json({ ok: true, reminders, late, long, drafts, wave });
+  return NextResponse.json({ ok: true, reminders, late, long, drafts, wave, series, reorder });
 }
