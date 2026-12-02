@@ -44,3 +44,11 @@ export function sopFileProblem(f: { name: string; size: number }): string | null
   if (f.size > SOP_FILE_MAX) return "That file is over 7 MB. Put it in Google Drive and paste the link instead.";
   return null;
 }
+
+/** An SOP's typed steps: one per non-blank line of `body`. Step numbers (for SopCheck) index this. */
+export const sopSteps = (body: string | null | undefined) => (body ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
+
+/** Today's ticks, kept to real steps and without repeats, in step order. */
+export function cleanChecks(checks: readonly number[], stepCount: number) {
+  return [...new Set(checks)].filter((n) => Number.isInteger(n) && n >= 0 && n < stepCount).sort((a, b) => a - b);
+}

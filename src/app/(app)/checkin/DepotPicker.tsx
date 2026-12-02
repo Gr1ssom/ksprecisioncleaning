@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 type Depot = { id: string; name: string; address: string; stock: Record<string, number> };
-export function DepotPicker({ depots, supplies }: { depots: Depot[]; supplies: { id: string; name: string; unit: string }[] }) {
+export function DepotPicker({ depots, supplies, place = "Pickup location", question = "What are you taking?" }: { depots: Depot[]; supplies: { id: string; name: string; unit: string }[]; place?: string; question?: string }) {
   const [depotId, setDepotId] = useState(depots[0]?.id ?? "");
   const [qty, setQty] = useState<Record<string, number>>({});
   const depot = depots.find((d) => d.id === depotId);
@@ -10,14 +10,14 @@ export function DepotPicker({ depots, supplies }: { depots: Depot[]; supplies: {
   return (
     <>
       <div>
-        <label className="label">Pickup location</label>
+        <label className="label">{place}</label>
         <select name="depotId" className="input" value={depotId} onChange={(e) => { setDepotId(e.target.value); setQty({}); }} required>
           {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
         {depot && <p className="mt-1 text-xs text-slate-500">{depot.address}</p>}
       </div>
       <div>
-        <label className="label">What are you taking?</label>
+        <label className="label">{question}</label>
         <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {supplies.map((s) => {
             const have = depot?.stock[s.id] ?? 0;

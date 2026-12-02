@@ -12,7 +12,7 @@ import { atLeast } from "@/lib/session";
 import { AckButton } from "./AckButton";
 import { Quiz } from "./Quiz";
 import { readQuiz } from "@/lib/trainingRules";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, today } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -35,11 +35,14 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
     .filter((s) => (s.locationId ? !locIds || locIds.includes(s.locationId) : s.clientId ? !myClients || myClients.includes(s.clientId) : true));
   const staffCount = (await sb.from("User").select("id", { count: "exact", head: true }).eq("active", true)).count ?? 0;
   const mgr = atLeast(user.role, "TRAINER"); // trainers write SOPs too
-  const [fileUrls, clients, locations] = await Promise.all([
+  const [fileUrls, clients, locations, myChecks] = await Promise.all([
     signedUrls(sops.map((s) => s.filePath)),
     mgr ? sb.from("Client").select("id, name").order("name").then((r) => (must(r, "clients") as Pick<Client, "id" | "name">[]).filter((c) => !scope || scope.clientIds.includes(c.id))) : [],
     mgr ? sb.from("Location").select("id, name").eq("active", true).order("name").then((r) => (must(r, "locations") as Pick<Location, "id" | "name">[]).filter((l) => !scope || scope.locationIds.includes(l.id))) : [],
+    // This person's step ticks for today (a fresh list every day).
+    sb.from("SopCheck").select("sopId, version, step").eq("userId", user.id).eq("day", today()).then((r) => must(r, "SOP ticks") as { sopId: string; version: number; step: number }[]),
   ]);
+  const checksFor = (s: Sop) => myChecks.filter((c) => c.sopId === s.id && c.version === s.version).map((c) => c.step);
   // Someone limited to certain places can't edit company-wide SOPs or ones outside their places.
   const canEdit = (s: Sop) => mgr && (!scope || (s.locationId ? scope.locationIds.includes(s.locationId) : !!s.clientId && scope.clientIds.includes(s.clientId)));
   const scopes = { clients, locations };
@@ -67,7 +70,7 @@ export default async function Sops({ searchParams }: { searchParams: Promise<{ q
                     <span className="font-semibold">{s.title}{s.location && <span className="ml-2 text-xs font-normal text-slate-500"><MapPin className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{s.location.name}</span>}{s.client && <span className="ml-2 text-xs font-normal text-slate-500"><Building2 className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{s.client.name}</span>}</span>
                     <span className={`badge ${acked ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>{acked ? "read" : "to read"}</span>
                   </summary>
-                  <SopContent sop={s} fileUrl={s.filePath ? fileUrls[s.filePath] : undefined} />
+                  <SopContent sop={s} fileUrl={s.filePath ? fileUrls[s.filePath] : undefined} checks={checksFor(s)} />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
                     <span>Version {s.version} · updated {fmtDate(s.updatedAt)}{mgr && ` · read by ${current.length}/${staffCount}: ${current.map((a) => a.user.name.split(" ")[0]).join(", ") || "nobody yet"}`}</span>
                     {!acked && !quiz.length && <AckButton id={s.id} />}

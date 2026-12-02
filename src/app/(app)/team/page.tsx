@@ -3,9 +3,10 @@ import { Check, Minus, Search, UserPlus } from "lucide-react";
 import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
 import { lastSignIns } from "@/lib/authUsers";
+import { docStatus, docsToDo, type DocRow } from "@/lib/hiring";
 import { Badge, Empty, PageHeader } from "@/components/ui";
 import { ACCESS_MATRIX, ROLE_INFO } from "@/lib/team";
-import { fmtDateTime, money } from "@/lib/format";
+import { fmtDateTime, money, today } from "@/lib/format";
 import type { Profile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,9 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ q
   const count = (r: string) => users.filter((u) => u.active && u.role === r).length;
   const href = (o: Record<string, string | undefined>) => "?" + new URLSearchParams(Object.entries({ q: sp.q, role: sp.role, status, ...o }).filter((e): e is [string, string] => !!e[1])).toString();
   const owner = me.role === "OWNER";
+  // Owner: how many hiring papers each active non-owner still needs.
+  const docs = owner ? must(await admin().from("HiringDoc").select("userId, docType, filePath, completedOn, expiresOn, archivedAt").is("archivedAt", null), "paperwork") as (DocRow & { userId: string })[] : [];
+  const toDo = (u: Profile) => docsToDo(docStatus(u.payType ?? "W2", docs.filter((d) => d.userId === u.id), u.startDate ?? null, today()));
 
   return (
     <>
@@ -67,7 +71,8 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ q
               <span className="flex shrink-0 flex-col items-end gap-1">
                 <Badge value={u.role} label={ROLE_INFO[u.role].label.toLowerCase()} />
                 {!u.active && <span className="badge bg-slate-100 text-slate-500">turned off</span>}
-                {owner && u.role !== "OWNER" && <span className="text-xs text-slate-500">{money(u.hourlyRate)}/h</span>}
+                {owner && u.role !== "OWNER" && <span className="text-xs text-slate-500">{money(u.hourlyRate)}/h · {u.payType === "1099" ? "1099" : "W-2"}</span>}
+                {owner && u.role !== "OWNER" && u.active && toDo(u) > 0 && <span className="badge bg-amber-100 text-amber-800">{toDo(u)} paper{toDo(u) === 1 ? "" : "s"} needed</span>}
               </span>
             </Link>
           ))}

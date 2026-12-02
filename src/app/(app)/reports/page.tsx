@@ -11,6 +11,8 @@ import { PrintButton } from "./PrintButton";
 import { rateBook } from "@/lib/pricing";
 import { visibleLocationIds } from "@/lib/access";
 import { qualityByKey, type QualityRow, type RoomResult } from "@/lib/quality";
+import { Chart } from "@/components/Chart";
+import { ChartArea } from "@/components/ChartToggle";
 
 function QualityTable({ title, rows, nameOf }: { title: string; rows: QualityRow[]; nameOf: (id: string) => string }) {
   return (
@@ -98,6 +100,9 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   const nameOf = (id: string) => people.find((u) => u.id === id)?.name ?? locations.find((l) => l.id === id)?.name ?? "Inactive location";
   const allQ = qualityByKey(qRooms.map((x) => ({ key: "all", result: x.result })), qRatings.map((x) => ({ key: "all", rating: x.rating }))).get("all");
 
+  const scored = (m: Map<string, QualityRow>) => [...m.values()].filter((r) => r.score != null).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const qCleaner = scored(byCleaner), qLocation = scored(byLocation);
+
   const [report, plans] = loc ? await Promise.all([roomTimeReport(loc.id, days), layoutsWithTasks(loc.id)]) : [null, []];
 
   return (
@@ -131,6 +136,31 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
             <Stat label="On-time arrival" value={timed ? `${Math.round((onTime / timed) * 100)}%` : "—"} hint="within 10 min of start" />
             <Stat label="Gross margin" value={(() => { const r = rows.reduce((s, x) => s + x.revenue, 0); const l = rows.reduce((s, x) => s + x.labor + x.supplies, 0); return r ? `${Math.round(((r - l) / r) * 100)}%` : "—"; })()} hint="revenue less labor and supplies" />
           </div>
+          <ChartArea page="reports">
+            <Chart id="reports-location-money" title="Revenue and costs by location" format="money" styles={["bar", "hbar", "stacked"]}
+              labels={rows.map((r) => r.name)}
+              series={[
+                { name: "Revenue", values: rows.map((r) => r.revenue), only: ["bar", "hbar"] },
+                { name: "Labour", values: rows.map((r) => r.labor) },
+                { name: "Supplies", values: rows.map((r) => r.supplies) },
+                { name: "Margin", values: rows.map((r) => r.revenue - r.labor - r.supplies), only: ["stacked"] },
+              ]}
+              note="Stacked: each bar is the revenue, split into labour, supplies and the margin left over." />
+            <Chart id="reports-location-share" title="Revenue share by location" format="money" styles={["pie", "donut", "bar"]}
+              labels={rows.map((r) => r.name)} series={[{ name: "Revenue", values: rows.map((r) => r.revenue) }]} />
+            <Chart id="reports-service-visits" title="Visits by service" format="number" styles={["pie", "donut", "bar"]}
+              labels={[...bySvc.keys()]} series={[{ name: "Visits", values: [...bySvc.values()].map((v) => v.visits) }]} />
+            <Chart id="reports-service-revenue" title="Revenue by service" format="money" styles={["bar", "pie"]}
+              labels={[...bySvc.keys()]} series={[{ name: "Revenue", values: [...bySvc.values()].map((v) => v.revenue) }]} />
+            {qCleaner.length > 0 && (
+              <Chart id="reports-quality-cleaner" title="Quality score by cleaner" format="number" max={100} styles={["hbar", "bar"]}
+                labels={qCleaner.map((r) => nameOf(r.key))} series={[{ name: "Score", values: qCleaner.map((r) => r.score) }]} />
+            )}
+            {qLocation.length > 0 && (
+              <Chart id="reports-quality-location" title="Quality score by location" format="number" max={100} styles={["hbar", "bar"]}
+                labels={qLocation.map((r) => nameOf(r.key))} series={[{ name: "Score", values: qLocation.map((r) => r.score) }]} />
+            )}
+          </ChartArea>
           <h2 className="h2 mb-2">Quality</h2>
           <div className="mb-3 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Quality score" value={allQ?.score ?? "—"} hint="out of 100" />

@@ -7,7 +7,12 @@ export type Profile = {
   waveEmployeeId: string | null; active: boolean; createdAt: string;
   /** Must choose their own password before using the app (new login or temporary password). */
   mustChangePassword: boolean;
+  /** W-2 employee or 1099 contractor (contractors: no overtime, no mileage pay, paid as a vendor). */
+  payType: PayType;
+  /** First day of work (hiring paperwork deadlines count from it). */
+  startDate: string | null;
 };
+export type PayType = "W2" | "1099";
 export type Client = {
   id: string; name: string; contactName: string | null; email: string | null; phone: string | null;
   billingAddress: string | null; waveCustomerId: string | null; notes: string | null; createdAt: string;
@@ -15,6 +20,8 @@ export type Client = {
   reportsEnabled: boolean; reportEmail: string | null;
   /** Secret part of the client's read-only portal link (/c/<token>). The owner can change it. */
   portalToken: string;
+  /** Smoking household / pets on site (with what kind), shown to whoever cleans there. */
+  smoking: boolean; pets: boolean; petNotes: string | null;
 };
 export type Location = {
   id: string; name: string; address: string; latitude: number | null; longitude: number | null; geofenceM: number;
@@ -63,7 +70,7 @@ export type Assignment = {
   /** Free visit (re-cleans): never invoiced, no revenue in reports. */
   noCharge: boolean;
 };
-export type CheckinType = "SUPPLY_PICKUP" | "SITE_IN" | "SITE_OUT";
+export type CheckinType = "SUPPLY_PICKUP" | "SITE_IN" | "SITE_OUT" | "SUPPLY_DROPOFF";
 export type Checkin = {
   id: string; type: CheckinType; userId: string; locationId: string | null; depotId: string | null; assignmentId: string | null;
   latitude: number | null; longitude: number | null; accuracyM: number | null; distanceM: number | null; withinFence: boolean | null;
@@ -96,6 +103,8 @@ export type AppError = { id: string; at: string; message: string; digest: string
 export type Shift = {
   id: string; userId: string; clockIn: string; clockOut: string | null; approved: boolean; note: string | null;
   inLat: number | null; inLng: number | null; outLat: number | null; outLng: number | null;
+  /** Miles a manager entered for this day's driving; replaces the straight-line figure. */
+  miles: number | null;
 };
 export type Break = { id: string; userId: string; shiftId: string | null; startedAt: string; endedAt: string | null };
 export type RequestStatus = "PENDING" | "APPROVED" | "DENIED" | "CANCELLED";
@@ -158,3 +167,42 @@ export type TrainingSignoff = {
   note: string | null; revokedAt: string | null; revokedById: string | null;
 };
 export type QuizAttempt = { id: string; sopId: string; userId: string; version: number; score: number; total: number; passed: boolean; at: string };
+
+// Money and people: rate history, expenses, receipts, owner notes, reviews, hiring paperwork.
+export type PayRate = {
+  id: string; kind: "LABOR" | "MILEAGE"; userId: string | null; rate: number; effectiveFrom: string;
+  note: string | null; createdById: string | null; createdAt: string;
+};
+export type Expense = {
+  id: string; date: string; category: string; vendor: string | null; amount: number; note: string | null;
+  monthly: boolean; receiptPath: string | null; receiptName: string | null; receiptId: string | null;
+  createdById: string | null; createdAt: string; voidedAt: string | null;
+};
+export type ReceiptLine = { description: string; qty: number; unitCost: number; supplyId?: string | null };
+export type ReceiptStatus = "SUBMITTED" | "APPROVED" | "REJECTED" | "REIMBURSED";
+export type Receipt = {
+  id: string; submittedById: string | null; purchaseDate: string; vendor: string | null; total: number; category: string;
+  purpose: string | null; assignmentId: string | null; lines: ReceiptLine[]; photoPath: string | null; fileName: string | null;
+  reimburse: boolean; status: ReceiptStatus; depotId: string | null; stockedAt: string | null;
+  decidedById: string | null; decidedAt: string | null; decisionNote: string | null; reimbursedAt: string | null;
+  expenseId: string | null; createdAt: string;
+};
+export type TeamNote = { id: string; userId: string; authorId: string | null; body: string; createdAt: string };
+export type PerformanceReview = {
+  id: string; userId: string; reviewerId: string | null; reviewDate: string; periodStart: string | null; periodEnd: string | null;
+  rating: number | null; strengths: string | null; improvements: string | null; goals: string | null;
+  filePath: string | null; fileName: string | null; shared: boolean; createdAt: string; updatedAt: string;
+};
+export type HiringDoc = {
+  id: string; userId: string; docType: string; filePath: string | null; fileName: string | null; completedOn: string | null;
+  expiresOn: string | null; note: string | null; uploadedById: string | null; createdAt: string; archivedAt: string | null;
+};
+
+// ---------- Safety Data Sheets ----------
+/** One SDS per product (one active per inventory item). Found online (AUTO) or attached by hand (MANUAL); archived, never deleted. */
+export type SafetySheet = {
+  id: string; supplyId: string | null; productName: string; manufacturer: string | null;
+  url: string | null; filePath: string | null; fileName: string | null;
+  source: "AUTO" | "MANUAL"; status: "FOUND" | "SEARCHING" | "NOT_FOUND"; note: string | null;
+  checkedAt: string | null; createdAt: string; updatedAt: string; archivedAt: string | null;
+};

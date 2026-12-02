@@ -52,7 +52,7 @@ export function Nav({ role, name, logout, unread = 0 }: { role: Role; name: stri
       {/* Phone: slim top bar + bottom tabs, like a native app. */}
       <header className="pt-safe sticky top-0 z-20 border-b border-slate-200 bg-surface/95 backdrop-blur md:hidden">
         <div className="relative flex h-14 items-center justify-center px-4">
-          <Link href="/dashboard" className="flex h-12 items-center text-slate-900" aria-label="Dashboard"><Logo variant="mark" className="h-9 w-auto" /></Link>
+          <Link href="/dashboard" className="flex h-12 items-center text-slate-900" aria-label="Dashboard"><Logo variant="compact" className="text-xs" /></Link>
           <div className="absolute right-2 top-1.5">{bell}</div>
         </div>
       </header>

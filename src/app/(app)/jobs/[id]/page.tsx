@@ -1,5 +1,6 @@
 import { BookOpen, KeyRound, StickyNote } from "lucide-react";
 import Link from "next/link";
+import { HomeFlags } from "@/components/HomeFlags";
 import { notFound } from "next/navigation";
 import { admin, must } from "@/lib/supabase/server";
 import { usualRoomMinutes } from "@/lib/reports";
@@ -47,10 +48,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const sb = admin();
   type TE = TimeEntry;
   type Who = { user: Pick<Profile, "name"> | null };
-  const raw = must(await sb.from("Assignment").select(`*, location:Location(*), user:User!Assignment_userId_fkey(name),
+  const raw = must(await sb.from("Assignment").select(`*, location:Location(*, client:Client(smoking, pets, petNotes)), user:User!Assignment_userId_fkey(name),
       serviceType:ServiceType(name), checkins:Checkin(*, user:User(name)), timeEntry:TimeEntry(*), roomSessions:RoomSession(*, user:User(name)), roomChecks:RoomTaskCheck(*), roomPhotos:RoomPhoto(*)`)
     .eq("id", id).maybeSingle(), "job") as (Assignment & {
-      location: Location; user: Pick<Profile, "name"> | null; serviceType: Pick<ServiceType, "name"> | null;
+      location: Location & { client: { smoking: boolean; pets: boolean; petNotes: string | null } | null }; user: Pick<Profile, "name"> | null; serviceType: Pick<ServiceType, "name"> | null;
       checkins: (Checkin & { user: Pick<Profile, "name"> })[]; timeEntry: TE | TE[] | null; roomSessions: (RoomSession & Who)[]; roomChecks: RoomTaskCheck[]; roomPhotos: RoomPhoto[];
     }) | null;
   if (!raw) notFound();
@@ -195,6 +196,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       <div className="mb-5 grid gap-3 md:grid-cols-3">
         <div className="card md:col-span-2">
           <div className="text-xs text-slate-500">{a.location.address}</div>
+          <HomeFlags c={a.location.client} className="mt-2" />
           {est && <p className="mt-1 text-sm text-slate-600">Usually takes about <b>{fmtMinutes(est.minutes)}</b>{est.source === "history" ? ` (from ${est.visits} past visit${est.visits === 1 ? "" : "s"})` : " (from the floor plan's task times)"}</p>}
           {a.location.accessNotes && (seeAccess
             ? <p className="mt-2 text-sm"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{a.location.accessNotes}</p>

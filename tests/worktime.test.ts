@@ -55,7 +55,7 @@ describe("overtime and pay", () => {
     expect(r.regular).toBe(8);
     expect(r.gross).toBe(160);
     expect(r.miles).toBeCloseTo(1, 0);
-    expect(r.mileagePay).toBeCloseTo(0.7, 1);
+    expect(r.mileagePay).toBeCloseTo(0.76, 1);
   });
 });
 

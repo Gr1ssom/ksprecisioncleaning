@@ -4,7 +4,7 @@ import { currentUser } from "@/lib/auth";
 import { admin } from "@/lib/supabase/server";
 import { clampAt, FieldError, runFieldOp, type FieldOp } from "@/lib/fieldOps";
 
-const OPS = new Set(["checkIn", "checkOut", "startRoom", "stopRoom", "setRoomTask", "finishRoom", "setTask", "clock", "break", "ackBriefing"]);
+const OPS = new Set(["checkIn", "checkOut", "startRoom", "stopRoom", "setRoomTask", "finishRoom", "setTask", "clock", "break", "ackBriefing", "setSopStep", "clearSop"]);
 
 /**
  * Field actions from the phone, sent straight away or replayed after being saved offline.

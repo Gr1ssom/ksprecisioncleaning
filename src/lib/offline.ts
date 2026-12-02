@@ -111,6 +111,8 @@ function describe(b: FieldOp) {
     case "setTask": return "Checklist item";
     case "clock": return b.on ? "Start of day" : "End of day";
     case "break": return b.on ? "Break start" : "Break end";
+    case "setSopStep": return `SOP step ${b.step + 1}`;
+    case "clearSop": return "Clearing SOP ticks";
   }
 }
 

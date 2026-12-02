@@ -19,7 +19,7 @@ export type Rules = {
   mileageRate: number;
 };
 export const DEFAULT_RULES: Rules = {
-  paidDriveTime: true, paidBreaks: false, breakAfterHours: 0, overtimeHours: 40, lateMinutes: 15, lateAlertTo: "both", mileageRate: 0.7,
+  paidDriveTime: true, paidBreaks: false, breakAfterHours: 0, overtimeHours: 40, lateMinutes: 15, lateAlertTo: "both", mileageRate: 0.76,
 };
 
 export type Span = { start: number; end: number };

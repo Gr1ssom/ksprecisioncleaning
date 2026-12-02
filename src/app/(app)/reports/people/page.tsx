@@ -3,6 +3,8 @@ import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/ui";
 import { peopleFigures } from "@/lib/ownerFigures";
 import { fmtDate, money } from "@/lib/format";
+import { Chart } from "@/components/Chart";
+import { ChartArea } from "@/components/ChartToggle";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,9 @@ export default async function People({ searchParams }: { searchParams: Promise<{
   const sp = await searchParams;
   const days = [30, 90, 365].includes(Number(sp.days)) ? Number(sp.days) : 90;
   const { rows, from, lateMinutes } = await peopleFigures(days);
+  const byHours = [...rows].sort((a, b) => b.regular + b.overtime - (a.regular + a.overtime));
+  const byPay = [...rows].sort((a, b) => b.gross - a.gross);
+  const byQuality = rows.filter((r) => r.quality?.score != null).sort((a, b) => (b.quality?.score ?? 0) - (a.quality?.score ?? 0));
   const pctCell = (v: number | null, n: number) => (v == null ? "—" : <>{v}%<span className="block text-xs text-slate-500">{n}</span></>);
 
   return (
@@ -23,6 +28,23 @@ export default async function People({ searchParams }: { searchParams: Promise<{
         </select>
         <button className="btn-secondary">Show</button>
       </form>
+      {rows.length > 0 && (
+        <ChartArea page="people">
+          <Chart id="people-hours" title="Hours per person" format="hours" styles={["hbar", "bar", "pie"]}
+            labels={byHours.map((r) => r.name)}
+            series={[
+              { name: "Regular", values: byHours.map((r) => r.regular), only: ["hbar", "bar"] },
+              { name: "Overtime", values: byHours.map((r) => r.overtime), only: ["hbar", "bar"] },
+              { name: "Hours", values: byHours.map((r) => r.regular + r.overtime), only: ["pie"] },
+            ]} />
+          <Chart id="people-pay" title="Pay per person" format="money" styles={["hbar", "bar", "pie"]}
+            labels={byPay.map((r) => r.name)} series={[{ name: "Pay", values: byPay.map((r) => r.gross) }]} />
+          {byQuality.length > 0 && (
+            <Chart id="people-quality" title="Quality score per person" format="number" max={100} styles={["hbar", "bar"]}
+              labels={byQuality.map((r) => r.name)} series={[{ name: "Score", values: byQuality.map((r) => r.quality?.score ?? null) }]} />
+          )}
+        </ChartArea>
+      )}
       <div className="card overflow-x-auto p-0">
         <table className="tbl">
           <thead>

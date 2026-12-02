@@ -33,7 +33,9 @@ const STATUS: Record<string, string> = {
   ORDERED: "bg-blue-100 text-blue-700", RECEIVED: "bg-emerald-100 text-emerald-700",
   REQ_NEW: "bg-amber-100 text-amber-800", REQ_QUOTED: "bg-blue-100 text-blue-700", REQ_BOOKED: "bg-emerald-100 text-emerald-700",
   REQ_DECLINED: "bg-slate-100 text-slate-500", REQ_CLOSED: "bg-slate-100 text-slate-400",
-  SUPPLY_PICKUP: "bg-purple-100 text-purple-700", SITE_IN: "bg-emerald-100 text-emerald-700", SITE_OUT: "bg-slate-200 text-slate-700",
+  SUPPLY_PICKUP: "bg-purple-100 text-purple-700", SITE_IN: "bg-emerald-100 text-emerald-700", SITE_OUT: "bg-slate-200 text-slate-700", SUPPLY_DROPOFF: "bg-purple-100 text-purple-700",
+  SUBMITTED: "bg-amber-100 text-amber-700", REJECTED: "bg-red-100 text-red-700", REIMBURSED: "bg-blue-100 text-blue-700",
+  W2: "bg-slate-100 text-slate-700", "1099": "bg-amber-100 text-amber-800",
   PENDING: "bg-amber-100 text-amber-800", APPROVED: "bg-emerald-100 text-emerald-700", DENIED: "bg-red-100 text-red-700",
   STAFF: "bg-slate-100 text-slate-700", TRAINER: "bg-purple-100 text-purple-800", MANAGER: "bg-blue-100 text-blue-700", OWNER: "bg-amber-100 text-amber-800",
 };

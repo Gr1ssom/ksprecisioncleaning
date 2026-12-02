@@ -3,8 +3,23 @@
  * Uses currentColor, so it is black on light surfaces and white in dark mode.
  *  - "full": KS between rules, PRECISION CLEANING LLC, RESIDENTIAL | COMMERCIAL
  *  - "mark": KS between rules + PRECISION CLEANING (for narrow places like the sidebar)
+ *  - "compact": the same lockup for small heights (the phone top bar). Real text with CSS rules, so
+ *    "Precision Cleaning" stays readable and is never squeezed into a fixed width.
+ *    Size it with a text size on className (about 3.7 times that size tall).
  */
-export function Logo({ variant = "full", className = "", title = "KS Precision Cleaning LLC" }: { variant?: "full" | "mark"; className?: string; title?: string }) {
+export function Logo({ variant = "full", className = "", title = "KS Precision Cleaning LLC" }: { variant?: "full" | "mark" | "compact"; className?: string; title?: string }) {
+  if (variant === "compact") {
+    return (
+      <span role="img" aria-label={title} title={title} className={`inline-flex flex-col items-stretch leading-none ${className}`}>
+        <span aria-hidden className="flex items-center gap-[0.5em]">
+          <span className="h-[0.125em] min-w-[1em] flex-1 bg-current" />
+          <span className="font-serif text-[2.4em] font-black tracking-[0.02em]">KS</span>
+          <span className="h-[0.125em] min-w-[1em] flex-1 bg-current" />
+        </span>
+        <span aria-hidden className="mt-[0.3em] whitespace-nowrap text-center font-sans font-extrabold uppercase tracking-[0.16em] [padding-left:0.16em]">Precision Cleaning</span>
+      </span>
+    );
+  }
   if (variant === "mark") {
     return (
       <svg viewBox="0 0 640 250" className={className} role="img" aria-label={title} fill="currentColor">

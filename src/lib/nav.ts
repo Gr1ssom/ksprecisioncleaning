@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, MapPin, CalendarDays, Building2, BookOpen, TriangleAlert, Clock, Package,
-  BarChart3, Handshake, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, type LucideIcon,
+  BarChart3, Handshake, ReceiptText, FlaskConical, Banknote, BadgeDollarSign, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, type LucideIcon,
 } from "lucide-react";
 import { atLeast, isField, type Role } from "./session";
 
@@ -26,19 +26,23 @@ const timeoff: NavLink = { href: "/timeoff", label: "Time off", icon: CalendarOf
 const requests: NavLink = { href: "/requests", label: "Requests", icon: Inbox, min: "MANAGER" };
 const alerts: NavLink = { href: "/notifications", label: "Alerts", icon: Bell, min: "STAFF" };
 const training: NavLink = { href: "/team/training", label: "Training", icon: GraduationCap, min: "TRAINER" };
+const sds: NavLink = { href: "/sds", label: "Safety sheets", icon: FlaskConical, min: "STAFF" };
+const receipts: NavLink = { href: "/receipts", label: "Receipts", icon: ReceiptText, min: "STAFF" };
+const rates: NavLink = { href: "/payroll/rates", label: "Pay rates", icon: BadgeDollarSign, min: "OWNER" };
+const expenses: NavLink = { href: "/expenses", label: "Expenses", icon: Banknote, min: "OWNER" };
 
 /** Staff and trainers work from a short flat list: the things they do on site. */
-const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true }, sops, training, issues, hours, timeoff, alerts, account];
+const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true }, sops, sds, training, issues, hours, timeoff, receipts, alerts, account];
 
 /** Managers and the owner: related pages share one sidebar entry and switch with tabs. */
 const LEAD: NavItem[] = [
   dashboard, checkin, { ...jobs, tabs: [schedule, series, route] },
-  { ...clients, mobile: true, tabs: [clients, locations, sops] },
-  { ...hours, tabs: [hours, requests, timeoff, payroll] },
+  { ...clients, mobile: true, tabs: [clients, locations, sops, sds] },
+  { ...hours, tabs: [hours, requests, timeoff, payroll, rates] },
   { href: "/invoices", label: "Invoices", icon: Receipt, min: "MANAGER" },
   {
     href: "/inventory", label: "Inventory", icon: Package, min: "MANAGER",
-    tabs: [{ href: "/inventory", label: "Stock", icon: Package, min: "MANAGER" }, { href: "/inventory/orders", label: "Orders", icon: ShoppingCart, min: "MANAGER" }],
+    tabs: [{ href: "/inventory", label: "Stock", icon: Package, min: "MANAGER" }, { href: "/inventory/orders", label: "Orders", icon: ShoppingCart, min: "MANAGER" }, { ...receipts, min: "MANAGER" }],
   },
   { href: "/team", label: "Team", icon: Users, min: "MANAGER", tabs: [{ href: "/team", label: "Team", icon: Users, min: "MANAGER" }, training] },
   {
@@ -47,6 +51,7 @@ const LEAD: NavItem[] = [
       { href: "/reports", label: "Reports", icon: BarChart3, min: "MANAGER" },
       { href: "/reports/trends", label: "Trends", icon: TrendingUp, min: "OWNER" },
       { href: "/reports/people", label: "People", icon: UserCheck, min: "OWNER" },
+      expenses,
       { href: "/activity", label: "Activity", icon: History, min: "OWNER" },
       issues,
       alerts,

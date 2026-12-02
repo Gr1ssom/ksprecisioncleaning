@@ -7,6 +7,7 @@ import type { Client, Location, Sop } from "@/lib/types";
 import { requireUser } from "@/lib/auth";
 import { layoutsWithTasks } from "@/lib/rooms";
 import { PageHeader } from "@/components/ui";
+import { HomeFlags } from "@/components/HomeFlags";
 import { createLayout } from "@/app/actions/manage";
 import { SopForm } from "@/components/SopForm";
 import { SopContent } from "@/components/SopContent";
@@ -31,12 +32,17 @@ export default async function LocationPage({ params, searchParams }: { params: P
   const { id } = await params;
   await requireLocation(user, id);
   const sb = admin();
-  const loc = must(await sb.from("Location").select("*, client:Client(name), sops:Sop(*)").eq("id", id).maybeSingle(), "location") as (Location & { client: Pick<Client, "name"> | null; sops: Sop[] }) | null;
+  const loc = must(await sb.from("Location").select("*, client:Client(name, smoking, pets, petNotes), sops:Sop(*)").eq("id", id).maybeSingle(), "location") as (Location & { client: Pick<Client, "name" | "smoking" | "pets" | "petNotes"> | null; sops: Sop[] }) | null;
   if (!loc) notFound();
   // SOPs for this site, plus the ones written for its client as a whole.
   if (loc.clientId) loc.sops.push(...(must(await sb.from("Sop").select("*").eq("clientId", loc.clientId), "client SOPs") as Sop[]));
   loc.sops.sort((a, b) => a.title.localeCompare(b.title));
-  const sopFiles = await signedUrls(loc.sops.map((s) => s.filePath));
+  const [sopFiles, sopChecks] = await Promise.all([
+    signedUrls(loc.sops.map((s) => s.filePath)),
+    // This person's SOP step ticks for today (a fresh list every day).
+    loc.sops.length ? sb.from("SopCheck").select("sopId, version, step").eq("userId", user.id).eq("day", today()).in("sopId", loc.sops.map((s) => s.id)).then((r) => must(r, "SOP ticks") as { sopId: string; version: number; step: number }[]) : [],
+  ]);
+  const checksFor = (s: Sop) => sopChecks.filter((c) => c.sopId === s.id && c.version === s.version).map((c) => c.step);
   const mgr = isLead(user.role);
   const canSop = atLeast(user.role, "TRAINER"); // trainers write SOPs for the places they look after
   const clientIds = mgr ? await visibleClientIds(user) : null;
@@ -56,6 +62,7 @@ export default async function LocationPage({ params, searchParams }: { params: P
     <>
       <PageHeader title={loc.name} subtitle={loc.address + (loc.client ? ` · ${loc.client.name}` : "")}
         action={mgr && <Link href={`/jobs/new?locationId=${loc.id}`} className="btn-primary">New job</Link>} />
+      <HomeFlags c={loc.client} className="-mt-3 mb-4" />
       {loc.accessNotes && (showAccess
         ? <div className="card mb-5 text-sm"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{loc.accessNotes}</div>
         : <div className="card mb-5 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of your job here.</div>)}
@@ -107,7 +114,7 @@ export default async function LocationPage({ params, searchParams }: { params: P
           {loc.sops.map((s) => (
             <details key={s.id} className="card">
               <summary className="cursor-pointer font-semibold">{s.title} <span className="text-xs font-normal text-slate-500">· {s.category} · v{s.version}{s.clientId && ` · all ${loc.client?.name ?? "client"} locations`}</span></summary>
-              <SopContent sop={s} fileUrl={s.filePath ? sopFiles[s.filePath] : undefined} />
+              <SopContent sop={s} fileUrl={s.filePath ? sopFiles[s.filePath] : undefined} checks={checksFor(s)} />
               {canSop && (s.clientId
                 ? <Link href={`/sops#${s.id}`} className="mt-2 inline-flex min-h-11 items-center text-sm underline underline-offset-2">Edit on the SOPs page</Link>
                 : (

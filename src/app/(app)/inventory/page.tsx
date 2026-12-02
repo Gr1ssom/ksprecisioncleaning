@@ -5,6 +5,7 @@ import { PageHeader, Stat } from "@/components/ui";
 import { adjustStock, saveDepot, saveSupply } from "@/app/actions/manage";
 import { GeoFields } from "@/components/GeoFields";
 import { fmtDateTime, money } from "@/lib/format";
+import { sdsState } from "@/lib/sdsRules";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,9 @@ export default async function Inventory() {
     sb.from("StockMovement").select("supplyId, delta").eq("reason", "PICKUP").gte("at", new Date(Date.now() - 30 * 86400_000).toISOString()),
   ]);
   const supplies = must(sr, "supplies") as (Supply & { stock: StockLevel[] })[];
+  // Safety Data Sheet per item (best effort: a failed read just hides the badges).
+  const sds = new Map(((await sb.from("SafetySheet").select("supplyId, status, url, filePath, updatedAt").is("archivedAt", null)).data ?? [])
+    .map((x) => [x.supplyId as string, sdsState(x as { status: string; updatedAt: string; filePath: string | null; url: string | null })]));
   const depots = must(dr, "pickup locations") as SupplyDepot[];
   const moves = must(mr, "movements") as (StockMovement & { supply: Pick<Supply, "name">; depot: Pick<SupplyDepot, "name">; user: Pick<Profile, "name"> | null })[];
   const usedBy = new Map<string, number>();
@@ -43,7 +47,11 @@ export default async function Inventory() {
           <tbody>
             {supplies.map((s) => (
               <tr key={s.id}>
-                <td><div className="font-medium">{s.name}</div><div className="text-xs text-slate-500">{s.sku} · {money(s.unitCost)}/{s.unit} · reorder at {s.reorderAt}</div></td>
+                <td><div className="font-medium">{s.name}</div><div className="text-xs text-slate-500">{s.sku} · {money(s.unitCost)}/{s.unit} · reorder at {s.reorderAt}</div>
+                  {(() => { const st = sds.get(s.id) ?? "missing"; return (
+                    <a href={`/sds#supply-${s.id}`} className={`badge mt-1 ${st === "found" ? "bg-emerald-100 text-emerald-700" : st === "missing" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+                      {st === "found" ? "SDS" : st === "missing" ? "No SDS yet" : st === "searching" ? "Looking for SDS…" : "SDS search stopped"}
+                    </a>); })()}</td>
                 {depots.map((d) => {
                   const q = qty(s, d.id);
                   return <td key={d.id} className={`text-center text-base font-semibold tabular-nums ${q <= 0 ? "text-red-600" : q <= s.reorderAt ? "text-amber-600" : ""}`}>{q}</td>;

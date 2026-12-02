@@ -18,9 +18,9 @@ export async function GET(req: Request) {
   const from = fromLocalInput(`${f}T00:00`);
   const to = fromLocalInput(`${new Date(Date.parse(t + "T00:00:00Z") + 86400_000).toISOString().slice(0, 10)}T00:00`);
   const rows = await payrollFor(from, to, url.searchParams.get("all") !== "1");
-  const header = ["Employee Name", "Email", "Wave Employee ID", "Pay Period Start", "Pay Period End", "Regular Hours", "Overtime Hours", "Hourly Rate", "Gross Pay (est.)", "Miles", "Mileage Pay"];
+  const header = ["Employee Name", "Email", "Pay Type", "Wave Employee ID", "Pay Period Start", "Pay Period End", "Regular Hours", "Overtime Hours", "Hourly Rate", "Gross Pay (est.)", "Miles", "Mileage Pay"];
   const end = url.searchParams.get("to");
-  const body = rows.map((r) => [r.name, r.email, r.waveEmployeeId, url.searchParams.get("from"), end, r.regular.toFixed(2), r.overtime.toFixed(2), r.rate.toFixed(2), r.gross.toFixed(2), r.miles.toFixed(1), r.mileagePay.toFixed(2)].map(esc).join(","));
+  const body = rows.map((r) => [r.name, r.email, r.payType === "1099" ? "1099 contractor (pay as vendor)" : "W-2", r.waveEmployeeId, url.searchParams.get("from"), end, r.regular.toFixed(2), r.overtime.toFixed(2), r.rate.toFixed(2), r.gross.toFixed(2), r.miles.toFixed(1), r.mileagePay.toFixed(2)].map(esc).join(","));
   return new NextResponse([header.join(","), ...body].join("\n") + "\n", {
     headers: { "Content-Type": "text/csv", "Content-Disposition": `attachment; filename="wave-payroll-${url.searchParams.get("from")}_to_${end}.csv"` },
   });
