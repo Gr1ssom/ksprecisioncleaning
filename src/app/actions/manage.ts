@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
-import { fmtDate, fromLocalInput } from "@/lib/format";
+import { fmtDate, fromLocalInput, today } from "@/lib/format";
+import { recordRate } from "@/lib/payRates";
 import { notify, notifyLowStock } from "@/lib/notify";
 import { clashesFor } from "@/lib/work";
 import { removeImages, uploadDataUrl, uploadDoc } from "@/lib/storage";
@@ -270,10 +271,13 @@ export async function adjustStock(form: FormData) {
 }
 
 export async function saveSupply(form: FormData) {
-  await requireUser("MANAGER");
+  const me = await requireUser("MANAGER");
   const id = s(form, "id");
   const data = { name: String(form.get("name")), sku: s(form, "sku"), unit: s(form, "unit") ?? "each", unitCost: n(form, "unitCost") ?? 0, reorderAt: n(form, "reorderAt") ?? 5 };
-  must(id ? await admin().from("Supply").update(data).eq("id", id) : await admin().from("Supply").insert(data), "save supply");
+  const oldName = id ? ((await admin().from("Supply").select("name").eq("id", id).maybeSingle()).data as { name: string } | null)?.name : null;
+  const row = must(id ? await admin().from("Supply").update(data).eq("id", id).select("id").single() : await admin().from("Supply").insert(data).select("id").single(), "save supply") as { id: string };
+  // New item or new name: look for its Safety Data Sheet online after the response (never fails the save).
+  if (!id || oldName !== data.name) await (await import("@/lib/sds")).queueSdsLookup(row.id, me);
   done("/inventory");
 }
 
@@ -309,12 +313,15 @@ export async function editShift(form: FormData) {
   const me = await requireUser("MANAGER");
   const id = String(form.get("id"));
   const out = s(form, "clockOut");
-  const prev = must(await admin().from("Shift").select("clockIn, clockOut, note, user:User!Shift_userId_fkey(name)").eq("id", id).single(), "day") as unknown as { clockIn: string; clockOut: string | null; note: string | null; user: { name: string } };
-  const next = { clockIn: fromLocalInput(String(form.get("clockIn"))).toISOString(), clockOut: out ? fromLocalInput(out).toISOString() : null, note: s(form, "note") };
+  const prev = must(await admin().from("Shift").select("clockIn, clockOut, note, miles, user:User!Shift_userId_fkey(name)").eq("id", id).single(), "day") as unknown as { clockIn: string; clockOut: string | null; note: string | null; miles: number | null; user: { name: string } };
+  const milesIn = s(form, "miles");
+  const miles = milesIn == null ? null : Math.max(0, Math.min(2000, Math.round(Number(milesIn) * 10) / 10));
+  if (miles != null && !Number.isFinite(miles)) redirect(`/time?error=${encodeURIComponent("Miles must be a number, or blank to use the check-in distance.")}`);
+  const next = { clockIn: fromLocalInput(String(form.get("clockIn"))).toISOString(), clockOut: out ? fromLocalInput(out).toISOString() : null, note: s(form, "note"), miles };
   if (next.clockOut && next.clockOut < next.clockIn) redirect(`/time?error=${encodeURIComponent("The end of the day can't be before its start.")}`);
   must(await admin().from("Shift").update({ ...next, approved: false }).eq("id", id), "save day");
   const norm = (v: string | null) => (v ? new Date(Math.floor(Date.parse(v) / 60000) * 60000).toISOString() : null);
-  const ch = diff({ clockIn: norm(prev.clockIn), clockOut: norm(prev.clockOut), note: prev.note }, { ...next, clockIn: norm(next.clockIn), clockOut: norm(next.clockOut) });
+  const ch = diff({ clockIn: norm(prev.clockIn), clockOut: norm(prev.clockOut), note: prev.note, miles: prev.miles == null ? null : Number(prev.miles) }, { ...next, clockIn: norm(next.clockIn), clockOut: norm(next.clockOut) });
   if (ch.after) await audit(me, "time.edit", "Shift", id, `Edited ${prev.user.name}'s day${next.note ? `: ${next.note}` : ""}`, ch);
   revalidatePath("/", "layout");
 }
@@ -333,6 +340,35 @@ export async function editTime(form: FormData) {
   const ch = diff({ clockIn: norm(prev.clockIn), clockOut: norm(prev.clockOut), note: prev.note }, { ...next, clockIn: norm(next.clockIn), clockOut: norm(next.clockOut) });
   if (ch.after) await audit(me, "time.edit", "TimeEntry", id, `Edited ${prev.user.name}'s hours${next.note ? `: ${next.note}` : ""}`, ch);
   revalidatePath("/time");
+}
+
+/**
+ * Delete hours entered by mistake: a whole day (with its breaks) or one job's time. The owner asked
+ * for this; the full row goes into the audit log so it can be put back by hand.
+ * Managers limited to some places can delete job time there only, not whole days.
+ */
+export async function deleteHours(form: FormData) {
+  const me = await requireUser("MANAGER");
+  const id = String(form.get("id"));
+  const kind = form.get("kind") === "shift" ? "Shift" : "TimeEntry";
+  const sb = admin();
+  if (kind === "Shift") {
+    if (await scopeOf(me.id, me.role)) redirect(`/time?error=${encodeURIComponent("Only a manager without a location limit, or the owner, can delete a whole day.")}`);
+    const row = must(await sb.from("Shift").select("*, user:User!Shift_userId_fkey(name)").eq("id", id).maybeSingle(), "day") as (Record<string, unknown> & { user: { name: string } }) | null;
+    if (!row) return done("/time");
+    const breaks = must(await sb.from("Break").select("*").eq("shiftId", id), "breaks") as Record<string, unknown>[];
+    must(await sb.from("Shift").delete().eq("id", id), "delete day");
+    const { user, ...before } = row;
+    await audit(me, "time.delete", "Shift", id, `Deleted ${user.name}'s day of ${fmtDate(String(row.clockIn))}`, { before: { ...before, breaks }, after: null });
+  } else {
+    await guardTime(me, [id]);
+    const row = must(await sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name)").eq("id", id).maybeSingle(), "time entry") as (Record<string, unknown> & { user: { name: string } }) | null;
+    if (!row) return done("/time");
+    must(await sb.from("TimeEntry").delete().eq("id", id), "delete hours");
+    const { user, ...before } = row;
+    await audit(me, "time.delete", "TimeEntry", id, `Deleted ${user.name}'s job time of ${fmtDate(String(row.clockIn))}`, { before, after: null });
+  }
+  done(`/time?deleted=1${s(form, "qs") ? `&${s(form, "qs")}` : ""}`);
 }
 
 // ---------- Issues / announcements ----------
@@ -358,6 +394,7 @@ export async function saveClient(form: FormData) {
   const data = {
     name: String(form.get("name")), contactName: s(form, "contactName"), email: s(form, "email"), phone: s(form, "phone"), billingAddress: s(form, "billingAddress"), waveCustomerId: s(form, "waveCustomerId"), notes: s(form, "notes"),
     reportsEnabled: form.get("reportsEnabled") === "on", reportEmail: s(form, "reportEmail"),
+    smoking: form.get("smoking") === "on", pets: form.get("pets") === "on", petNotes: s(form, "petNotes"),
   };
   const prevReports = id ? (must(await sb.from("Client").select("reportsEnabled, reportEmail").eq("id", id).single(), "client") as { reportsEnabled: boolean; reportEmail: string | null }) : null;
   if (id) await guardClient(me, id);
@@ -458,6 +495,9 @@ export async function saveUser(_: unknown, form: FormData): Promise<TeamResult> 
   if (!name || !email) return { error: "Enter a name and an email." };
   const profile: Record<string, unknown> = { name, email, phone: s(form, "phone"), role, waveEmployeeId: s(form, "waveEmployeeId") };
   if (me.role === "OWNER" && form.has("hourlyRate")) profile.hourlyRate = n(form, "hourlyRate") ?? 0;
+  if (me.role === "OWNER" && form.has("payType")) profile.payType = form.get("payType") === "1099" ? "1099" : "W2";
+  if (me.role === "OWNER" && form.has("startDate")) profile.startDate = s(form, "startDate");
+  const rateFrom = s(form, "rateFrom") ?? today();
   const pw = s(form, "password");
   // A password a manager typed is one they know: ask for a new one at next sign-in unless unticked.
   if (pw) profile.mustChangePassword = form.get("mustChange") === "on";
@@ -473,6 +513,7 @@ export async function saveUser(_: unknown, form: FormData): Promise<TeamResult> 
     const up = await sb.from("User").update(profile).eq("id", id);
     if (up.error) return { error: `Couldn't save: ${up.error.message}` };
     const ch = diff(target as unknown as Record<string, unknown>, profile);
+    if ("hourlyRate" in profile && Number(profile.hourlyRate) !== Number(target.hourlyRate)) await recordRate(me, { kind: "LABOR", userId: id, rate: Number(profile.hourlyRate), effectiveFrom: rateFrom, note: `Changed on ${name}'s page` });
     // Scope: only for other people, never owners, and only when the form showed the picker.
     const scoped = form.has("scopeShown") && target.id !== me.id && role !== "OWNER" && canManage(me, target)
       ? await saveScope(me, id, form.getAll("scope").map(String)) : null;
@@ -490,6 +531,7 @@ export async function saveUser(_: unknown, form: FormData): Promise<TeamResult> 
     await sb.auth.admin.deleteUser(data.user.id); // don't leave a login without a profile
     return { error: `Couldn't save the team member: ${ins.error.message}` };
   }
+  await recordRate(me, { kind: "LABOR", userId: data.user.id, rate: Number(profile.hourlyRate ?? 0), effectiveFrom: rateFrom, note: "Starting rate" });
   let ticks = form.getAll("scope").map(String);
   if (!ticks.length && (await scopeOf(me.id, me.role))) {
     // Someone added by a limited manager starts with that manager's limit, never with more.
@@ -571,6 +613,11 @@ export async function saveRules(form: FormData) {
     lateAlertTo: to === "managers" || to === "owners" ? to : "both",
     mileageRate: num("mileageRate", 0, 5, before.mileageRate),
   };
+  if (next.mileageRate !== before.mileageRate) {
+    const from = s(form, "mileageFrom") ?? today();
+    await recordRate(me, { kind: "MILEAGE", userId: null, rate: next.mileageRate, effectiveFrom: from, note: "Changed in Settings" });
+    if (from > today()) next.mileageRate = before.mileageRate; // the setting is the rate today
+  }
   const appUrl = String(form.get("appUrl") ?? "").trim().replace(/\/+$/, "");
   if (appUrl && !/^https:\/\/[^\s/]+$/.test(appUrl)) redirect(`/settings?error=${encodeURIComponent("The app address must look like https://your-app.vercel.app (no path).")}`);
   await setSettings({ ...next, appUrl });

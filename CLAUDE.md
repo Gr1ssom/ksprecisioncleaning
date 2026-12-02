@@ -46,7 +46,10 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   `active = false`. A password someone else set (new login, manager-typed or temporary) sets
   `mustChangePassword`; `currentUser()` then sends them to `/reset?first=1` until they choose their own. The first owner comes from `/setup` (works only while no users exist).
 - **No hard deletes of business records.** Users and locations are deactivated, invoices voided,
-  issues resolved. Hard deletes only for things a manager is editing (rooms, room-type tasks).
+  issues resolved, expenses voided, hiring papers archived. Hard deletes only for things a manager is
+  editing (rooms, room-type tasks, the owner's private notes) and, because the owner asked, hours on
+  the Hours page (`deleteHours`: a whole day with its breaks, or one job's time); the full deleted row
+  goes into the audit log.
 - `npm run demo:seed` (needs `ALLOW_DEMO_SEED=1`) loads @ks.test demo logins and data;
   `-- --clear` removes all business data. Both refuse once a real team member exists.
 - Invoice numbers come from the `invoice_number_seq` sequence (column default). Never compute them.
@@ -90,8 +93,18 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   "not checked in", 12-hour days) run from `/api/cron`, which `pg_cron` calls every 5 minutes with
   a key stored only in the database; it does nothing until the owner saves the app address in
   Settings (so preview databases stay quiet). Use a `dedupe` key for anything that can repeat.
-- Mileage = straight-line miles between a person's check-ins per day (`mileageByDay`), shown on
-  Payroll and in the CSV; say "straight-line", never claim it's driven distance.
+- **Trips and miles:** a working day is a round trip: supply pickup (starts the shift) → check in at
+  the client → check out → supply drop-off (`supply_dropoff` RPC: returns unused supplies, ends the
+  shift; refused while checked in at a job). Miles = straight-line miles between a person's check-ins
+  per Chicago day (`mileageByDay`), unless a manager entered the day's miles on Hours (`Shift.miles`,
+  wins for that day). Say "straight-line", never claim it's driven distance.
+- **Pay types:** `User.payType` W2 or 1099. W-2: overtime 1.5× over 40 h/week, mileage paid. 1099
+  contractors: no overtime, no mileage pay, paid as a vendor (Payroll lists them apart, with pay this
+  year against the 1099-NEC threshold `NEC_THRESHOLD`). `MO_MIN_WAGE` is a warning, never enforced.
+- **Rate history:** `PayRate` (LABOR per person, MILEAGE company-wide), each from `effectiveFrom`.
+  Pay uses the rate in force each day (`rateOn`, `labourPay`, `mileage` in `src/lib/rates.ts`, pure,
+  tested); write rates only through `recordRate()` (`src/lib/payRates.ts`, audited). `User.hourlyRate`
+  and the `mileageRate` setting are "the rate today". Edited on Payroll → Pay rates (owner).
 
 ## Quality and clients (Phase 3)
 - **Inspections:** a manager scores each room of a job on its floor plan (`/jobs/[id]/inspect`):
@@ -152,7 +165,9 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   (`weeklyLabour()`), labour %, on-time arrival (first check-in within the late grace), people working,
   quality (Phase 3 scores) and margin per client. People (`/reports/people`): pay, overtime, on time,
   room time vs usual, issues reported, quality and client rating per person. Charts are inline SVG
-  (`WeekChart`), black and grey, one axis each, with a table view.
+  (`Chart` in `src/components/Chart.tsx`, no library): black and grey, one axis each, several styles
+  per chart (bar, rows, stacked, line, area, pie, donut) remembered per chart, inside a `ChartArea`
+  (`src/components/ChartToggle.tsx`) whose "Hide charts" switch is remembered per page; tables stay.
 
 ## Clients and training (Phase 5)
 - **Client requests:** on their portal (`/c/<token>`) a client asks for a visit or a quote
@@ -183,6 +198,28 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   New pages go into `PAGES`/`MIN` there.
 - **Backups:** `docs/RUNBOOK.md` (what Supabase backs up, the monthly manual dump of the database
   and the `media` bucket, restores, incidents).
+
+## Money and people (v1.10)
+- **Expenses** (`/expenses`, owner, More): `Expense` rows (category, vendor, amount, receipt photo,
+  "repeats monthly" copied forward with one tap), voided not deleted. The page also shows cash flow
+  (invoices paid by `paidAt` vs expenses, `cashFlow()` in `src/lib/money.ts`) and overdue invoices.
+- **Receipts** (`/receipts`, everyone; Inventory tab for managers): photo or PDF, store, date, total,
+  optional items (`Receipt.lines`, linked to `Supply`). Staff submit; the owner approves (booked as an
+  `Expense` with `receiptId`) or rejects, and marks pay-backs paid. Owner receipts are approved at
+  once. A manager or owner can put linked items into stock (`adjust_stock` reason RECEIPT, updates
+  `Supply.unitCost`). Receipts aren't read automatically (no OCR); don't claim they are.
+- **Team member page:** owner-only private notes (`TeamNote`) and hiring paperwork (`HiringDoc`,
+  files in `media/hr/<userId>/`, archived never deleted, they hold SSNs); performance reviews
+  (`PerformanceReview`, owner or a manager who can manage the person; optional file; "shared" ones
+  show on the person's My account).
+- **Hiring checklist** (`src/lib/hiring.ts`, pure, tested): Missouri W-2 (I-9 in 3 business days,
+  W-4, MO W-4, new-hire report in 20 days, offer letter, handbook/HazCom acknowledgement …) vs 1099
+  (W-9, contractor agreement, insurance …). Shown as a checklist, never as legal advice; deadlines
+  count from `User.startDate`.
+- **Client flags:** `Client.smoking`, `pets`, `petNotes`, shown with `HomeFlags` on the client, the
+  location, the job and the check-in card.
+- **Invoice PDF:** `src/lib/invoicePdf.ts` (dependency-free writer, tested), `/invoices/[id]/pdf`
+  (managers, client scope) and `/c/<token>/invoices/<id>/pdf` (portal, that client's sent/paid only).
 
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
@@ -231,6 +268,9 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   ~1600 px JPEG on the phone before upload. Never upload a raw camera file.
 - GPS check-ins use the browser Geolocation API (`src/components/GeoForm.tsx`). A check-in without
   GPS still saves and is flagged; distance is checked against the site's geofence (`src/lib/geo.ts`).
+- **Anthropic API** (optional `ANTHROPIC_API_KEY`, server only): used only by the Safety Data Sheet
+  lookup (`src/lib/sds.ts`), plain `fetch` to `/v1/messages` with the server-side web search tool, no
+  SDK. Without the key the lookup records "not found" and the page offers a web search and manual attach.
 
 ## Pricing
 - Billing is **per visit**. Every job (`Assignment`) has a `ServiceType` (Standard clean, Deep clean,
@@ -249,8 +289,25 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   (`filePath` in the `media` bucket, opened through `signedUrls()`).
 - Add and edit through `SopForm`; show with `SopContent`. Google Drive is link-only (paste the share
   link): there is no Drive API connection, so don't claim files sync or that access is checked.
+- Typed steps are tick rows (`SopChecklist`, shown when the page passes `checks` to `SopContent`).
+  Ticks are `SopCheck` rows per person, SOP version, step and Chicago day (a fresh list each day),
+  saved through the field ops `setSopStep` / `clearSop` so they work offline; the server applies
+  the same who-may-read rules as the SOPs page. Steps are `sopSteps(body)` (`src/lib/sops.ts`).
 - A client and its locations can be created on one form (Clients page). Locations added there are
   geocoded from the address on save (`src/lib/geocode.ts`), best effort.
+
+## Safety Data Sheets
+- `/sds` (everyone signed in: OSHA HazCom says staff must have ready access) lists `SafetySheet`s
+  A–Z, plus every inventory item without one ("No SDS yet"). One active sheet per item; replacing or
+  archiving sets `archivedAt` (never deleted). Managers add, replace, archive and retry
+  (`src/app/actions/sds.ts`), all audited.
+- Adding or renaming an inventory item (`saveSupply`) calls `queueSdsLookup()`: a SEARCHING row now,
+  then `after()` the response `runSdsLookup()` → `findSds()` asks Claude (web search) for the
+  manufacturer's SDS PDF, downloads it (public hosts only, 15 s, 10 MB, must start with `%PDF-`) and
+  stores a copy under `sds/` in `media`, keeping the source `url`. Any failure = NOT_FOUND with a
+  note; it never throws. A sheet attached by hand is never replaced automatically. Pure rules
+  (reply parsing, PDF check, search link, page state) are in `src/lib/sdsRules.ts` (tested).
+- A found PDF is trusted to be the right product; managers check it and replace it if not.
 
 ## Acknowledging what is new on a job
 - When the assigned person begins a job, anything new for them at that site must be acknowledged

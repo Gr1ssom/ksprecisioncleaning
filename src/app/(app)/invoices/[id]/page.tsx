@@ -7,6 +7,7 @@ import { fmtDate, fmtDateTime, money } from "@/lib/format";
 import { waveConfigured } from "@/lib/wave";
 import { InvoiceActions } from "./InvoiceActions";
 import { canOpenClient } from "@/lib/access";
+import { FileDown } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,10 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         {inv.sentAt && <p className="mt-2 text-xs text-slate-500">Sent {fmtDateTime(inv.sentAt)}</p>}
         {inv.status === "PAID" && inv.paidAt && <p className="mt-1 text-xs text-slate-500">Marked paid {fmtDateTime(inv.paidAt)}</p>}
       </div>
-      <InvoiceActions id={inv.id} status={inv.status} wave={waveConfigured()} />
+      <div className="flex flex-wrap items-start gap-2">
+        <InvoiceActions id={inv.id} status={inv.status} wave={waveConfigured()} />
+        <a href={`/invoices/${inv.id}/pdf`} download className="btn-secondary"><FileDown className="h-4 w-4" />Download PDF</a>
+      </div>
     </>
   );
 }

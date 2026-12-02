@@ -7,6 +7,7 @@ import { money } from "@/lib/format";
 import Link from "next/link";
 import { BookOpen, MapPin } from "lucide-react";
 import { NewLocations } from "./NewLocations";
+import { HomeFlags } from "@/components/HomeFlags";
 import { scopeOf } from "@/lib/access";
 import { ShareLink } from "@/components/ShareLink";
 import { baseUrl, emailConfigured } from "@/lib/email";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 type Svc = { id: string; name: string };
 type Loc = { id: string; name: string; address: string; latitude: number | null; active: boolean };
-type C = { reportsEnabled?: boolean; reportEmail?: string | null; locations?: Loc[]; sops?: { id: string; title: string }[]; rates?: { serviceTypeId: string; price: unknown }[]; id?: string; name?: string; contactName?: string | null; email?: string | null; phone?: string | null; billingAddress?: string | null; waveCustomerId?: string | null; notes?: string | null };
+type C = { smoking?: boolean; pets?: boolean; petNotes?: string | null; reportsEnabled?: boolean; reportEmail?: string | null; locations?: Loc[]; sops?: { id: string; title: string }[]; rates?: { serviceTypeId: string; price: unknown }[]; id?: string; name?: string; contactName?: string | null; email?: string | null; phone?: string | null; billingAddress?: string | null; waveCustomerId?: string | null; notes?: string | null };
 function ClientFields({ c, services }: { c?: C; services: Svc[] }) {
   return (
     <form action={saveClient} className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -28,6 +29,13 @@ function ClientFields({ c, services }: { c?: C; services: Svc[] }) {
       <input name="billingAddress" defaultValue={c?.billingAddress ?? ""} placeholder="Billing address" className="input sm:col-span-2" />
       <input name="waveCustomerId" defaultValue={c?.waveCustomerId ?? ""} placeholder="Wave customer ID (blank = created on first send)" className="input sm:col-span-2" />
       <textarea name="notes" defaultValue={c?.notes ?? ""} placeholder="Notes" className="input sm:col-span-2" rows={2} />
+      <fieldset className="space-y-1 sm:col-span-2">
+        <legend className="label">At the home or site</legend>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="smoking" defaultChecked={c?.smoking ?? false} className="h-5 w-5" />Smoking household</label>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="pets" defaultChecked={c?.pets ?? false} className="h-5 w-5" />Pets</label>
+        <input name="petNotes" defaultValue={c?.petNotes ?? ""} placeholder="Which pets? (e.g. 2 dogs, friendly; cat stays in the bedroom)" className="input" />
+        <p className="text-xs text-slate-500">Shown to whoever cleans there, on the job and check-in screens.</p>
+      </fieldset>
       <fieldset className="space-y-2 sm:col-span-2">
         <legend className="label">Visit reports</legend>
         <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -109,7 +117,7 @@ export default async function Clients() {
           <details key={c.id} className="card">
             <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
               <span>
-                <span className="font-semibold">{c.name}</span> <span className="text-sm text-slate-500">· {c.contactName ?? "no contact"} · {c.email ?? "no email"}</span>
+                <span className="font-semibold">{c.name}</span> <span className="text-sm text-slate-500">· {c.contactName ?? "no contact"} · {c.email ?? "no email"}</span> <HomeFlags c={c} />
                 <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
                   {services.map((t) => {
                     const r = c.rates.find((x) => x.serviceTypeId === t.id);

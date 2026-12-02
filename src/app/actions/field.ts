@@ -5,6 +5,7 @@ import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
 import { uploadImage } from "@/lib/storage";
 import { FieldError, jobFor, pickup, runFieldOp, type FieldOp } from "@/lib/fieldOps";
+import { dropoff } from "@/lib/trips";
 import { leads, notify } from "@/lib/notify";
 
 const num = (v: FormDataEntryValue | null) => (v === null || v === "" ? null : Number(v));
@@ -41,6 +42,23 @@ export async function supplyPickup(form: FormData) {
   }
   revalidatePath("/", "layout");
   redirect(`/checkin?done=pickup&fence=${fence.withinFence ?? "na"}`);
+}
+
+/** Back at the supply location: drop off (return unused supplies) and end the day. */
+export async function supplyDropoff(form: FormData) {
+  const user = await requireUser();
+  const items = [...form.entries()]
+    .filter(([k, v]) => k.startsWith("qty_") && Number(v) > 0)
+    .map(([k, v]) => ({ supplyId: k.slice(4), qty: Math.floor(Number(v)) }));
+  let fence;
+  try {
+    fence = await dropoff(user, String(form.get("depotId")), geo(form), str(form, "note"), items);
+  } catch (e) {
+    if (e instanceof FieldError) redirect(`/checkin?mode=dropoff&error=${encodeURIComponent(e.message)}`);
+    throw e;
+  }
+  revalidatePath("/", "layout");
+  redirect(`/checkin?done=dropoff&fence=${fence.withinFence ?? "na"}`);
 }
 
 export async function siteCheckIn(form: FormData) {

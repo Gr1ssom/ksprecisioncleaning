@@ -2,9 +2,10 @@
 import { useActionState } from "react";
 import { saveUser } from "@/app/actions/manage";
 import { ROLE_INFO } from "@/lib/team";
+import { PAY_TYPE_INFO } from "@/lib/hiring";
 import type { Role } from "@/lib/session";
 
-type Emp = { id: string; name: string; email: string; phone: string | null; role: Role; hourlyRate: number; waveEmployeeId: string | null };
+type Emp = { id: string; name: string; email: string; phone: string | null; role: Role; hourlyRate: number; waveEmployeeId: string | null; payType?: "W2" | "1099"; startDate?: string | null };
 
 export type ScopeOptions = { clients: { id: string; name: string; locations: { id: string; name: string }[] }[]; loose: { id: string; name: string }[]; selected: string[] };
 
@@ -71,10 +72,25 @@ export function EmployeeForm({ emp, roles, showPay, lockRole, scope }: { emp?: E
       )}
 
       {showPay && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div><label className="label" htmlFor="hourlyRate">Hourly rate ($)</label><input id="hourlyRate" name="hourlyRate" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={emp ? String(emp.hourlyRate) : ""} className="input" /></div>
-          <div><label className="label" htmlFor="waveEmployeeId">Wave Payroll employee ID</label><input id="waveEmployeeId" name="waveEmployeeId" defaultValue={emp?.waveEmployeeId ?? ""} className="input" /></div>
-        </div>
+        <>
+          <fieldset>
+            <legend className="label">How they&apos;re paid</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(["W2", "1099"] as const).map((t) => (
+                <label key={t} className="flex cursor-pointer gap-3 rounded-lg border border-slate-300 p-3 has-[:checked]:border-ink has-[:checked]:ring-2 has-[:checked]:ring-slate-200">
+                  <input type="radio" name="payType" value={t} defaultChecked={(emp?.payType ?? "W2") === t} className="mt-0.5" />
+                  <span><span className="block font-semibold">{PAY_TYPE_INFO[t].label}</span><span className="block text-xs text-slate-500">{PAY_TYPE_INFO[t].summary}</span></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><label className="label" htmlFor="hourlyRate">Hourly rate ($)</label><input id="hourlyRate" name="hourlyRate" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={emp ? String(emp.hourlyRate) : ""} className="input" /></div>
+            <div><label className="label" htmlFor="rateFrom">New rate starts</label><input id="rateFrom" name="rateFrom" type="date" className="input" /><p className="mt-1 text-xs text-slate-500">Blank = today. Earlier days keep the old rate (see Payroll → Pay rates).</p></div>
+            <div><label className="label" htmlFor="startDate">First day of work</label><input id="startDate" name="startDate" type="date" defaultValue={emp?.startDate ?? ""} className="input" /></div>
+            <div><label className="label" htmlFor="waveEmployeeId">Wave Payroll employee ID</label><input id="waveEmployeeId" name="waveEmployeeId" defaultValue={emp?.waveEmployeeId ?? ""} className="input" /></div>
+          </div>
+        </>
       )}
 
       {state?.error && <p className="text-sm text-red-600">{state.error}</p>}

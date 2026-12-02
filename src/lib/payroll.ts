@@ -1,17 +1,31 @@
 import "server-only";
 import { admin, must } from "./supabase/server";
 import { getRules } from "./settings";
-import { paidSpans, splitOvertime, totalMiles, type BreakRow, type Rules, type Worked } from "./worktime";
-import type { Profile, TimeEntry } from "./types";
+import { mileageByDay, paidSpans, type BreakRow, type Rules, type Worked } from "./worktime";
+import { labourPay, mileage, rateOn, type RateRow } from "./rates";
+import { loadRates } from "./payRates";
+import { localDate } from "./format";
+import type { PayType, Profile, TimeEntry } from "./types";
 
 export type PayrollRow = {
   userId: string; name: string; email: string; waveEmployeeId: string | null; rate: number;
   regular: number; overtime: number; gross: number; entries: number; unapproved: number;
   miles: number; mileagePay: number;
+  /** W-2 employee or 1099 contractor (no overtime, no mileage pay). */
+  payType: PayType;
+  /** Days whose miles a manager entered by hand. */
+  milesEdited: number;
 };
 
-type Person = Pick<Profile, "id" | "name" | "email" | "waveEmployeeId" | "hourlyRate">;
-export type PayInput = { user: Person; shifts: Worked[]; jobs: Worked[]; breaks: BreakRow[]; points?: { at: string; lat: number | null; lng: number | null }[] };
+type Person = Pick<Profile, "id" | "name" | "email" | "waveEmployeeId" | "hourlyRate"> & { payType?: PayType };
+export type PayInput = {
+  user: Person; shifts: Worked[]; jobs: Worked[]; breaks: BreakRow[];
+  points?: { at: string; lat: number | null; lng: number | null }[];
+  /** This person's labour rate history (else hourlyRate throughout). */
+  labor?: RateRow[];
+  /** Manager-entered miles per Chicago day. */
+  milesByDay?: Record<string, number>;
+};
 
 /**
  * Pay per employee for shifts that start in [from, to). Paid time follows the owner's rules
@@ -20,16 +34,17 @@ export type PayInput = { user: Person; shifts: Worked[]; jobs: Worked[]; breaks:
  */
 export async function payrollFor(from: Date, to: Date, approvedOnly: boolean): Promise<PayrollRow[]> {
   const sb = admin();
-  const [ur, sr, jr, br, cr, rules] = await Promise.all([
-    sb.from("User").select("id, name, email, waveEmployeeId, hourlyRate"),
-    sb.from("Shift").select("userId, clockIn, clockOut, approved").gte("clockIn", from.toISOString()).lt("clockIn", to.toISOString()).not("clockOut", "is", null),
+  const [ur, sr, jr, br, cr, rules, rates] = await Promise.all([
+    sb.from("User").select("id, name, email, waveEmployeeId, hourlyRate, payType"),
+    sb.from("Shift").select("userId, clockIn, clockOut, approved, miles").gte("clockIn", from.toISOString()).lt("clockIn", to.toISOString()).not("clockOut", "is", null),
     sb.from("TimeEntry").select("userId, clockIn, clockOut, approved").gte("clockIn", from.toISOString()).lt("clockIn", to.toISOString()).not("clockOut", "is", null),
     sb.from("Break").select("userId, startedAt, endedAt").gte("startedAt", from.toISOString()).lt("startedAt", to.toISOString()),
     sb.from("Checkin").select("userId, at, latitude, longitude").gte("at", from.toISOString()).lt("at", to.toISOString()),
     getRules(),
+    loadRates(),
   ]);
   const users = must(ur, "team") as Person[];
-  const shifts = must(sr, "shifts") as (Worked & { userId: string })[];
+  const shifts = must(sr, "shifts") as (Worked & { userId: string; miles: number | null })[];
   const jobs = must(jr, "time entries") as (Worked & { userId: string })[];
   const breaks = must(br, "breaks") as (BreakRow & { userId: string })[];
   const checkins = must(cr, "check-ins") as { userId: string; at: string; latitude: number | null; longitude: number | null }[];
@@ -39,23 +54,32 @@ export async function payrollFor(from: Date, to: Date, approvedOnly: boolean): P
     jobs: jobs.filter((j) => j.userId === u.id),
     breaks: breaks.filter((b) => b.userId === u.id),
     points: checkins.filter((c) => c.userId === u.id).map((c) => ({ at: c.at, lat: c.latitude, lng: c.longitude })),
+    labor: rates.labor.get(u.id),
+    milesByDay: Object.fromEntries(shifts.filter((s) => s.userId === u.id && s.miles != null).map((s) => [localDate(s.clockIn), Number(s.miles)])),
   })).filter((p) => p.shifts.length || p.jobs.length);
-  return computePay(people, rules, approvedOnly);
+  return computePay(people, rules, approvedOnly, rates.mileage);
 }
 
-/** Pure pay maths (unit-tested). */
-export function computePay(people: PayInput[], rules: Rules, approvedOnly: boolean): PayrollRow[] {
+/**
+ * Pure pay maths (unit-tested). Rates follow their history (the rate in force each day); without
+ * history, the person's hourly rate and the mileage rule. 1099 contractors get no overtime and no
+ * mileage pay.
+ */
+export function computePay(people: PayInput[], rules: Rules, approvedOnly: boolean, mileageRates: RateRow[] = []): PayrollRow[] {
   return people.map((p) => {
     const spans = paidSpans(p, rules, { approvedOnly });
-    const { regular, overtime } = splitOvertime(spans);
+    const payType: PayType = p.user.payType ?? "W2";
+    const w2 = payType === "W2";
     const rate = Number(p.user.hourlyRate);
+    const pay = labourPay(spans, (day) => rateOn(p.labor ?? [], day, rate), { overtime: w2 });
     const all = [...p.shifts, ...p.jobs];
-    const miles = totalMiles(p.points ?? []);
+    const overrides = p.milesByDay ?? {};
+    const m = mileage(mileageByDay(p.points ?? []), overrides, (day) => rateOn(mileageRates, day, rules.mileageRate), w2);
     return {
       userId: p.user.id, name: p.user.name, email: p.user.email, waveEmployeeId: p.user.waveEmployeeId, rate,
-      regular, overtime, gross: Math.round((regular * rate + overtime * rate * 1.5) * 100) / 100,
+      regular: pay.regular, overtime: pay.overtime, gross: pay.gross,
       entries: all.length, unapproved: all.filter((w) => !w.approved).length,
-      miles, mileagePay: Math.round(miles * rules.mileageRate * 100) / 100,
+      miles: m.miles, mileagePay: m.pay, payType, milesEdited: Object.keys(overrides).length,
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -7,7 +7,7 @@ import { fmtDate, money, today } from "@/lib/format";
 import { waveConfigured } from "@/lib/wave";
 import { visibleClientIds } from "@/lib/access";
 import { checkWaveNow, runMonthlyDrafts } from "@/app/actions/quality";
-import { FilePlus2, RefreshCw } from "lucide-react";
+import { FileDown, FilePlus2, RefreshCw } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +46,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
       {invoices.length === 0 ? <Empty>No invoices yet. Create one from completed visits.</Empty> : (
         <div className="card overflow-x-auto p-0">
           <table className="tbl">
-            <thead><tr><th>#</th><th>Client</th><th>Issued</th><th>Due</th><th className="text-right">Total</th><th>Status</th></tr></thead>
+            <thead><tr><th>#</th><th>Client</th><th>Issued</th><th>Due</th><th className="text-right">Total</th><th>Status</th><th><span className="sr-only">PDF</span></th></tr></thead>
             <tbody>
               {invoices.map((i) => (
                 <tr key={i.id} className="hover:bg-slate-50">
@@ -54,6 +54,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
                   <td>{i.client.name}</td><td>{fmtDate(i.issueDate)}</td>
                   <td className={i.status === "SENT" && i.dueDate < now ? "font-semibold text-red-600" : ""}>{fmtDate(i.dueDate)}</td>
                   <td className="text-right tabular-nums">{money(i.total)}</td><td><Badge value={i.status} /></td>
+                  <td><a href={`/invoices/${i.id}/pdf`} download aria-label={`Download invoice ${i.number} as PDF`} title="Download PDF" className="-my-2 inline-flex min-h-11 min-w-11 items-center justify-center text-slate-600 hover:text-ink"><FileDown className="h-4 w-4" /></a></td>
                 </tr>
               ))}
             </tbody>

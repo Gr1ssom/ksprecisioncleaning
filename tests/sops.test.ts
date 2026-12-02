@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLink, isGoogleDrive, parseScope, scopeValue, sopApplies, sopFileProblem } from "../src/lib/sops";
+import { cleanChecks, cleanLink, isGoogleDrive, parseScope, scopeValue, sopApplies, sopFileProblem, sopSteps } from "../src/lib/sops";
 
 describe("SOP scope", () => {
   it("reads the form value", () => {
@@ -37,5 +37,17 @@ describe("SOP links and files", () => {
     expect(sopFileProblem({ name: "Opening checklist.pdf", size: 1000 })).toBeNull();
     expect(sopFileProblem({ name: "run.exe", size: 1000 })).toMatch(/isn't supported/);
     expect(sopFileProblem({ name: "big.pdf", size: 9_000_000 })).toMatch(/7 MB/);
+  });
+});
+
+describe("SOP steps", () => {
+  it("one step per non-blank line, trimmed", () => {
+    expect(sopSteps("  Wipe counters \n\n\tEmpty bins\r\nMop floor\n  ")).toEqual(["Wipe counters", "Empty bins", "Mop floor"]);
+    expect(sopSteps("")).toEqual([]);
+    expect(sopSteps(null)).toEqual([]);
+  });
+  it("keeps only ticks for steps that exist", () => {
+    expect(cleanChecks([2, 0, 2, 5, -1, 1.5], 3)).toEqual([0, 2]);
+    expect(cleanChecks([0], 0)).toEqual([]);
   });
 });

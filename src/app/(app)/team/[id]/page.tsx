@@ -15,10 +15,13 @@ import { loadTraining } from "@/lib/training";
 import { scopeOf } from "@/lib/access";
 import { clientInScope, locationInScope } from "@/lib/scopeRules";
 import { Onboarding, Signoffs } from "../training/PersonTraining";
+import { Notes, Paperwork, Reviews } from "./PeoplePanels";
+import { signedUrls } from "@/lib/storage";
+import type { HiringDoc, PerformanceReview, TeamNote } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function Employee({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string }> }) {
+export default async function Employee({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ added?: string; error?: string }> }) {
   const me = await requireUser("MANAGER");
   const { id } = await params;
   const sp = await searchParams;
@@ -38,6 +41,16 @@ export default async function Employee({ params, searchParams }: { params: Promi
     field ? sb.from("Location").select("id, name").eq("active", true).order("name").then((r) => must(r, "locations") as { id: string; name: string }[]) : [],
     field ? sb.from("Sop").select("id, title, locationId, clientId").order("title").then((r) => must(r, "SOPs") as { id: string; title: string; locationId: string | null; clientId: string | null }[]) : [],
   ]);
+  const owner = me.role === "OWNER";
+  const mayReview = owner || (manageable && !isSelf);
+  const [notes, reviews, docs, people] = await Promise.all([
+    owner ? sb.from("TeamNote").select("*").eq("userId", id).order("createdAt", { ascending: false }).then((r) => must(r, "notes") as TeamNote[]) : [],
+    mayReview ? sb.from("PerformanceReview").select("*").eq("userId", id).order("reviewDate", { ascending: false }).then((r) => must(r, "reviews") as PerformanceReview[]) : [],
+    owner ? sb.from("HiringDoc").select("*").eq("userId", id).order("createdAt", { ascending: false }).then((r) => must(r, "paperwork") as HiringDoc[]) : [],
+    sb.from("User").select("id, name").then((r) => must(r, "team") as { id: string; name: string }[]),
+  ]);
+  const urls = await signedUrls([...reviews.map((r) => r.filePath), ...docs.map((d) => d.filePath)], 600);
+  const names = Object.fromEntries(people.map((p) => [p.id, p.name]));
   const trainLocs = locs.filter((l) => locationInScope(myScope, l.id));
   const trainSops = sopRows.filter((o) => (o.locationId ? locationInScope(myScope, o.locationId) : o.clientId ? clientInScope(myScope, o.clientId) : true)).map((o) => ({ id: o.id, name: o.title }));
   // Scope is set by whoever manages this person; nobody edits their own, and owners have none.
@@ -51,13 +64,14 @@ export default async function Employee({ params, searchParams }: { params: Promi
       <Link href="/team" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-slate-500"><ArrowLeft className="h-4 w-4" />Team</Link>
       <PageHeader title={emp.name} subtitle={`${emp.email}${emp.phone ? ` · ${emp.phone}` : ""}`}
         action={<div className="flex items-center gap-2"><Badge value={emp.role} label={ROLE_INFO[emp.role].label.toLowerCase()} />{!emp.active && <span className="badge bg-slate-100 text-slate-500">turned off</span>}</div>} />
+      {sp.error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
       {sp.added && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Added. They can sign in now with their email and the starting password you set.</div>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Hours this week" value={hoursWeek.toFixed(1)} />
         <Stat label="Hours, 30 days" value={hours30.toFixed(1)} />
         <Stat label="Last signed in" value={<span className="text-base">{signIns[id] ? fmtDateTime(signIns[id]!) : "Never"}</span>} />
-        {me.role === "OWNER" ? <Stat label="Pay rate" value={`${money(emp.hourlyRate)}/h`} /> : <Stat label="Member since" value={<span className="text-base">{fmtDate(emp.createdAt)}</span>} />}
+        {me.role === "OWNER" ? <Stat label="Pay rate" value={`${money(emp.hourlyRate)}/h`} hint={emp.payType === "1099" ? "1099 contractor" : "W-2 employee"} /> : <Stat label="Member since" value={<span className="text-base">{fmtDate(emp.createdAt)}</span>} />}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -87,6 +101,9 @@ export default async function Employee({ params, searchParams }: { params: Promi
               <Signoffs userId={emp.id} signoffs={training.signoffs} locations={trainLocs} sops={trainSops} canSign={manageable && !isSelf} back={`/team/${emp.id}#training`} />
             </section>
           )}
+          {owner && <section id="paperwork" className="card scroll-mt-20"><Paperwork userId={emp.id} payType={emp.payType ?? "W2"} startDate={emp.startDate ?? null} docs={docs} urls={urls} /></section>}
+          {mayReview && <section id="reviews" className="card scroll-mt-20"><Reviews userId={emp.id} reviews={reviews} urls={urls} names={names} canEdit={mayReview} /></section>}
+          {owner && !isSelf && <section id="notes" className="card scroll-mt-20"><Notes userId={emp.id} notes={notes} names={names} /></section>}
           <section className="card">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="h2">Recent jobs</h2>

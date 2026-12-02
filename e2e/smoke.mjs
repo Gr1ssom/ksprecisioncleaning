@@ -16,9 +16,10 @@ const B = E.E2E_BASE?.replace(/\/+$/, ""), PW = E.E2E_PASSWORD, SHARE = E.E2E_SH
 if (!B || !PW) { console.error("Set E2E_BASE and E2E_PASSWORD"); process.exit(2); }
 const PAGES = ["/dashboard", "/checkin", "/checkin?mode=pickup", "/jobs", "/locations", "/sops", "/issues", "/time", "/account",
   "/inventory", "/reports", "/clients", "/invoices", "/invoices/new", "/team", "/team/new", "/settings", "/jobs/new", "/payroll", "/activity",
-  "/jobs/series", "/jobs/route", "/inventory/orders", "/requests", "/timeoff", "/notifications", "/team/training", "/reports/trends", "/reports/people"];
+  "/jobs/series", "/jobs/route", "/inventory/orders", "/requests", "/timeoff", "/notifications", "/team/training", "/reports/trends", "/reports/people",
+  "/checkin?mode=dropoff", "/receipts", "/sds", "/expenses", "/payroll/rates"];
 const MIN = { "/inventory": "MANAGER", "/reports": "MANAGER", "/clients": "MANAGER", "/invoices": "MANAGER", "/invoices/new": "MANAGER", "/team": "MANAGER", "/team/new": "MANAGER", "/settings": "MANAGER", "/jobs/new": "MANAGER", "/payroll": "OWNER", "/activity": "OWNER",
-  "/jobs/series": "MANAGER", "/inventory/orders": "MANAGER", "/requests": "MANAGER", "/team/training": "TRAINER", "/reports/trends": "OWNER", "/reports/people": "OWNER" };
+  "/jobs/series": "MANAGER", "/inventory/orders": "MANAGER", "/requests": "MANAGER", "/team/training": "TRAINER", "/reports/trends": "OWNER", "/reports/people": "OWNER", "/expenses": "OWNER", "/payroll/rates": "OWNER" };
 const RANK = { STAFF: 1, TRAINER: 2, MANAGER: 3, OWNER: 4 };
 const LOGINS = [["STAFF", E.E2E_STAFF ?? "staff@ks.test"], ["TRAINER", E.E2E_TRAINER], ["MANAGER", E.E2E_MANAGER ?? "manager@ks.test"], ["OWNER", E.E2E_OWNER ?? "owner@ks.test"]].filter(([, email]) => email);
 const ctxOpts = (o) => (BYPASS ? { ...o, extraHTTPHeaders: { "x-vercel-protection-bypass": BYPASS, "x-vercel-set-bypass-cookie": "true" } } : o);

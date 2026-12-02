@@ -5,8 +5,10 @@ import { notifyLowStock } from "./notify";
 import { reorderCheck } from "./purchasing";
 import { afterCheckOut } from "./clientReports";
 import type { Profile } from "./types";
-import type { Assignment, Location, SupplyDepot } from "./types";
-import { canWorkJob } from "./access";
+import type { Assignment, Location, Sop, SupplyDepot } from "./types";
+import { canWorkJob, visibleClientIds, visibleLocationIds } from "./access";
+import { localDate } from "./format";
+import { sopSteps } from "./sops";
 import { jobBriefing, unackedRoomTasks } from "./briefing";
 import { needsBriefing } from "./briefingRules";
 
@@ -25,13 +27,41 @@ export type FieldOp =
   | { op: "finishRoom"; assignmentId: string; roomId: string; labels: string[] }
   | { op: "setTask"; assignmentId: string; index: number; done: boolean }
   | { op: "clock"; on: boolean; geo: Geo }
-  | { op: "break"; on: boolean };
+  | { op: "break"; on: boolean }
+  /** Tick or untick one typed step of an SOP (per person, SOP version and Chicago day). */
+  | { op: "setSopStep"; sopId: string; step: number; done: boolean }
+  /** Untick every step of an SOP for today. */
+  | { op: "clearSop"; sopId: string };
 
 /** Load a job the person may work on: their own, or (managers) any job at a location they manage. */
 export async function jobFor(user: Profile, assignmentId: string) {
   const a = must(await admin().from("Assignment").select("*, location:Location(*)").eq("id", assignmentId).single(), "job") as Assignment & { location: Location };
   if (!(await canWorkJob(user, a))) throw new FieldError("This job isn't assigned to you. Ask your manager.");
   return a;
+}
+
+/**
+ * Load an SOP the person may read, with the same rules as the SOPs page: company SOPs for
+ * everyone; location SOPs where they may open the location; client SOPs where they may open the
+ * client (field roles: a client of a location they may open).
+ */
+async function sopFor(user: Profile, sopId: string) {
+  const sb = admin();
+  const s = must(await sb.from("Sop").select("id, version, body, locationId, clientId").eq("id", sopId).maybeSingle(), "SOP") as Pick<Sop, "id" | "version" | "body" | "locationId" | "clientId"> | null;
+  if (!s) throw new FieldError("This SOP was removed. Refresh the page.");
+  const refuse = () => { throw new FieldError("This SOP isn't one you can see. Ask your manager."); };
+  if (s.locationId) {
+    const ids = await visibleLocationIds(user);
+    if (ids && !ids.includes(s.locationId)) refuse();
+  } else if (s.clientId) {
+    let clients: (string | null)[] | null;
+    if (user.role === "STAFF" || user.role === "TRAINER") {
+      const ids = await visibleLocationIds(user);
+      clients = ids ? (ids.length ? (must(await sb.from("Location").select("clientId").in("id", ids), "locations") as { clientId: string | null }[]).map((l) => l.clientId) : []) : null;
+    } else clients = await visibleClientIds(user);
+    if (clients && !clients.includes(s.clientId)) refuse();
+  }
+  return s;
 }
 
 /**
@@ -115,6 +145,19 @@ export async function runFieldOp(user: Profile, f: FieldOp, atIso: string) {
       const tasks = a.tasks ?? [];
       if (tasks[f.index]) tasks[f.index].done = f.done;
       must(await sb.from("Assignment").update({ tasks }).eq("id", a.id), "save checklist");
+      return {};
+    }
+    case "setSopStep":
+    case "clearSop": {
+      const s = await sopFor(user, f.sopId);
+      const key = { userId: user.id, sopId: s.id, version: s.version, day: localDate(atIso) };
+      if (f.op === "clearSop") {
+        must(await sb.from("SopCheck").delete().match(key), "clear SOP ticks");
+        return {};
+      }
+      if (!Number.isInteger(f.step) || f.step < 0 || f.step >= sopSteps(s.body).length) throw new FieldError("This SOP has changed since the page loaded. Refresh and tick the step again.");
+      if (f.done) must(await sb.from("SopCheck").upsert({ ...key, step: f.step, doneAt: atIso }, { onConflict: "userId,sopId,version,step,day", ignoreDuplicates: true }), "tick SOP step");
+      else must(await sb.from("SopCheck").delete().match({ ...key, step: f.step }), "untick SOP step");
       return {};
     }
     case "clock":

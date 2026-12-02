@@ -94,8 +94,10 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               </select>
             </div>
             <div>
-              <label className="label" htmlFor="mileageRate">Mileage pay ($ per mile, 0 = miles only)</label>
+              <label className="label" htmlFor="mileageRate">Mileage pay for W-2 staff ($ per mile, 0 = miles only)</label>
               <input id="mileageRate" name="mileageRate" type="number" min="0" max="5" step="0.01" inputMode="decimal" defaultValue={rules.mileageRate} className="input" />
+              <label className="mt-1 block text-xs text-slate-500" htmlFor="mileageFrom">A new rate starts (blank = today; history under Payroll → Pay rates)</label>
+              <input id="mileageFrom" name="mileageFrom" type="date" className="input" />
             </div>
             <div>
               <label className="label" htmlFor="appUrl">App address (turns on reminders and late alerts)</label>

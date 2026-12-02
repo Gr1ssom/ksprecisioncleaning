@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CreditCard, ExternalLink, Star } from "lucide-react";
+import { CreditCard, ExternalLink, FileDown, Star } from "lucide-react";
 import { answerQuote, submitRequest } from "@/app/actions/public";
 import { REQUEST_LABEL, type RequestStatus } from "@/lib/clientRequestRules";
 import { describeSeries, patternFromChoice } from "@/lib/series";
@@ -140,6 +140,7 @@ export default async function PortalPage({ params, searchParams }: { params: Pro
                 <span className="flex items-center gap-3">
                   <span className="tabular-nums">{money(i.total)}</span>
                   <Badge value={i.status} label={i.status === "SENT" ? "unpaid" : "paid"} />
+                  <a href={`/c/${token}/invoices/${i.id}/pdf`} download aria-label={`Download invoice ${i.number} as PDF`} className="inline-flex min-h-11 items-center gap-1 font-semibold underline underline-offset-2"><FileDown className="h-3.5 w-3.5" />PDF</a>
                   {i.viewUrl && (i.status === "SENT"
                     ? <a href={i.viewUrl} target="_blank" rel="noreferrer" className="btn-primary"><CreditCard className="h-4 w-4" />Pay</a>
                     : <a href={i.viewUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-semibold underline underline-offset-2">View<ExternalLink className="h-3.5 w-3.5" /></a>)}
