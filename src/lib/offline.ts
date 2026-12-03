@@ -112,6 +112,7 @@ function describe(b: FieldOp) {
     case "clock": return b.on ? "Start of day" : "End of day";
     case "break": return b.on ? "Break start" : "Break end";
     case "setSopStep": return `SOP step ${b.step + 1}`;
+    case "addRoomNote": return "Room note";
     case "clearSop": return "Clearing SOP ticks";
   }
 }

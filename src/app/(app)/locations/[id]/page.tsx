@@ -18,7 +18,7 @@ import { roomTimeReport } from "@/lib/reports";
 import { requireLocation, visibleClientIds } from "@/lib/access";
 import { atLeast, isLead } from "@/lib/session";
 import { showAccessNotes } from "@/lib/scopeRules";
-import { today } from "@/lib/format";
+import { fmtDateTime, today } from "@/lib/format";
 import { RoomTimeTable } from "@/components/RoomTimeTable";
 import { serviceTypes } from "@/lib/pricing";
 import { parseTemplate } from "@/lib/templates";
@@ -54,6 +54,11 @@ export default async function LocationPage({ params, searchParams }: { params: P
     mgr ? (must(await sb.from("User").select("id, name").eq("active", true).order("name"), "team") as { id: string; name: string }[]) : [],
     mgr ? [] : (must(await sb.from("Assignment").select("userId, date, status").eq("locationId", id).eq("userId", user.id).in("status", ["SCHEDULED", "IN_PROGRESS"]), "jobs") as { userId: string | null; date: string; status: string }[]),
   ]);
+  // Managers: what cleaners noted in each room lately (newest first).
+  const roomName = Object.fromEntries(layouts.flatMap((l) => l.rooms.map((r) => [r.id, r.name])));
+  const notes = mgr && Object.keys(roomName).length
+    ? must(await sb.from("RoomNote").select("id, roomId, assignmentId, body, createdAt, user:User(name)").in("roomId", Object.keys(roomName)).order("createdAt", { ascending: false }).limit(20), "room notes") as unknown as { id: string; roomId: string; assignmentId: string | null; body: string; createdAt: string; user: { name: string } | null }[]
+    : [];
   // Key box and alarm details: managers always; field roles only on the day of their own job here.
   const showAccess = mgr || myJobs.some((j) => showAccessNotes(j, user.id, today()));
   const tpl = parseTemplate(loc.jobTemplate);
@@ -105,6 +110,21 @@ export default async function LocationPage({ params, searchParams }: { params: P
             </div>
           )}
           <RoomTimeTable report={report} />
+        </section>
+      )}
+
+      {mgr && notes.length > 0 && (
+        <section className="mb-6">
+          <h2 className="h2 mb-2">Recent room notes</h2>
+          <ul className="card divide-y divide-slate-100 p-0">
+            {notes.map((n) => (
+              <li key={n.id} className="p-3 text-sm">
+                <div className="font-semibold">{roomName[n.roomId] ?? "Room"}</div>
+                <p className="whitespace-pre-line">{n.body}</p>
+                <div className="text-xs text-slate-500">{n.user?.name ?? "Someone"} · {fmtDateTime(n.createdAt)}{n.assignmentId && <> · <Link href={`/jobs/${n.assignmentId}`} className="underline underline-offset-2">job</Link></>}</div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

@@ -31,7 +31,9 @@ export type FieldOp =
   /** Tick or untick one typed step of an SOP (per person, SOP version and Chicago day). */
   | { op: "setSopStep"; sopId: string; step: number; done: boolean }
   /** Untick every step of an SOP for today. */
-  | { op: "clearSop"; sopId: string };
+  | { op: "clearSop"; sopId: string }
+  /** A cleaner's note on one room during a job; it stays with the room for the next visit. `id` makes a replay harmless. */
+  | { op: "addRoomNote"; assignmentId: string; roomId: string; body: string; id?: string };
 
 /** Load a job the person may work on: their own, or (managers) any job at a location they manage. */
 export async function jobFor(user: Profile, assignmentId: string) {
@@ -145,6 +147,17 @@ export async function runFieldOp(user: Profile, f: FieldOp, atIso: string) {
       const tasks = a.tasks ?? [];
       if (tasks[f.index]) tasks[f.index].done = f.done;
       must(await sb.from("Assignment").update({ tasks }).eq("id", a.id), "save checklist");
+      return {};
+    }
+    case "addRoomNote": {
+      const a = await jobFor(user, f.assignmentId);
+      const body = String(f.body ?? "").trim().slice(0, 1000);
+      if (!body) throw new FieldError("Write the note first.");
+      // The room must be on this job's floor plan.
+      const room = must(await sb.from("Room").select("id, layout:Layout!inner(locationId)").eq("id", f.roomId).maybeSingle(), "room") as unknown as { id: string; layout: { locationId: string } } | null;
+      if (!room || room.layout.locationId !== a.locationId) throw new FieldError("That room isn't on this job's floor plan. Refresh the page.");
+      const row = { roomId: room.id, assignmentId: a.id, userId: user.id, body, createdAt: atIso, ...(f.id ? { id: f.id } : {}) };
+      must(await sb.from("RoomNote").upsert(row, { onConflict: "id", ignoreDuplicates: true }), "save room note");
       return {};
     }
     case "setSopStep":

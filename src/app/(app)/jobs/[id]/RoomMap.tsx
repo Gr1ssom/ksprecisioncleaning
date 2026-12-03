@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { BellRing, CheckCheck, ChevronRight, Play, Square, StickyNote } from "lucide-react";
+import { BellRing, CheckCheck, ChevronRight, MessageSquareText, Play, Square, StickyNote } from "lucide-react";
 import { FloorPlan } from "@/components/FloorPlan";
 import { PhotoInput } from "@/components/PhotoInput";
 import { ZoomPan } from "@/components/ZoomPan";
@@ -17,6 +17,8 @@ import type { PlanLayout } from "@/lib/rooms";
 type Photo = { id: string; kind: "before" | "after"; url: string };
 /** What happened in a room on this job, for the report: timer runs, task ticks, acknowledgement. Times are already formatted. */
 const EMPTY: string[] = [];
+/** A cleaner's note on a room: from this visit, or an earlier one (shown so the next cleaner knows). */
+export type RoomNoteView = { id: string; body: string; who: string; at: string; thisVisit: boolean };
 export type RoomLog = { sessions: { who: string; from: string; to: string | null }[]; checks: Record<string, { at: string; who: string }>; ackedAt: string | null };
 
 const fmtDur = (sec: number) => {
@@ -24,7 +26,7 @@ const fmtDur = (sec: number) => {
   return h ? `${h}h ${m}m` : `${m}:${String(s).padStart(2, "0")}`;
 };
 
-export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWork: serverCanWork, canStart = false, usual, photos, newTasks = {}, log = {}, report = false, briefedAt = null, briefing = null }: {
+export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWork: serverCanWork, canStart = false, usual, photos, notes = {}, newTasks = {}, log = {}, report = false, briefedAt = null, briefing = null }: {
   assignmentId: string; layouts: PlanLayout[]; checks: string[];
   /** Checked in on the phone but not sent yet (no signal): work may start. */
   canStart?: boolean;
@@ -32,6 +34,8 @@ export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWo
   active: { roomId: string; startedAt: string } | null; canWork: boolean;
   usual: Record<string, number>; // average minutes per visit, from history
   photos: Record<string, Photo[]>;
+  /** roomId → cleaners' notes, newest first. */
+  notes?: Record<string, RoomNoteView[]>;
   /** roomId → tasks the assigned person must acknowledge before working that room. */
   newTasks?: Record<string, string[]>;
   log?: Record<string, RoomLog>;
@@ -246,6 +250,7 @@ export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWo
                   </ul>
                 </div>
               )}
+              <RoomNotes key={room.id} assignmentId={assignmentId} roomId={room.id} notes={notes[room.id] ?? []} canWrite={mayWork} send={send} />
               <div className="mt-3 border-t border-slate-200 pt-3">
                 <div className="eyebrow mb-2">Photos</div>
                 <div className="flex flex-wrap gap-2">
@@ -281,7 +286,7 @@ export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWo
             <div className="text-xs text-slate-500">{briefedAt ? `New SOPs and tasks acknowledged at ${briefedAt}` : "Tap a row to see it on the map"}</div>
           </div>
           <table className="tbl">
-            <thead><tr><th>Room</th><th>Started</th><th>Stopped</th><th className="text-right">Time</th><th className="text-right">Usual</th><th className="text-right">Tasks</th></tr></thead>
+            <thead><tr><th>Room</th><th>Started</th><th>Stopped</th><th className="text-right">Time</th><th className="text-right">Usual</th><th className="text-right">Tasks</th><th className="text-right">Notes</th></tr></thead>
             <tbody>
               {route.map((r) => {
                 const l = log[r.id], p = progress(r), t = total(r.id), u = usual[r.id];
@@ -294,6 +299,7 @@ export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWo
                     <td className={`text-right tabular-nums ${u && t / 60 > u * 1.25 ? "font-semibold text-amber-600" : ""}`}>{t > 0 ? fmtDur(t) : "—"}</td>
                     <td className="text-right">{u ? `${u}m` : "—"}</td>
                     <td className={`text-right tabular-nums ${p.of && p.done === p.of ? "text-emerald-600" : ""}`}>{p.done}/{p.of}</td>
+                    <td className="text-right tabular-nums">{(notes[r.id] ?? []).filter((n) => n.thisVisit).length || "—"}</td>
                   </tr>
                 );
               })}
@@ -301,6 +307,53 @@ export function RoomMap({ assignmentId, layouts, checks, spentSec, active, canWo
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Notes on one room by whoever cleans it. This visit's first, then the last few from earlier visits. */
+function RoomNotes({ assignmentId, roomId, notes, canWrite, send }: {
+  assignmentId: string; roomId: string; notes: RoomNoteView[]; canWrite: boolean; send: (body: FieldOp) => Promise<void>;
+}) {
+  const [text, setText] = useState("");
+  const [mine, setMine] = useState<RoomNoteView[]>([]);
+  const [busy, setBusy] = useState(false);
+  // Notes just written show at once (also offline); drop them once the server's copy arrives.
+  const shown = [...mine.filter((m) => !notes.some((n) => n.id === m.id)), ...notes];
+  const now = shown.filter((n) => n.thisVisit), before = shown.filter((n) => !n.thisVisit);
+  async function add() {
+    const body = text.trim();
+    if (!body) return;
+    const id = crypto.randomUUID();
+    setBusy(true);
+    setMine((m) => [{ id, body, who: "You", at: "just now", thisVisit: true }, ...m]);
+    setText("");
+    await send({ op: "addRoomNote", assignmentId, roomId, body, id });
+    setBusy(false);
+  }
+  const item = (n: RoomNoteView) => (
+    <li key={n.id} className="rounded-lg bg-slate-50 p-2 text-sm">
+      <p className="whitespace-pre-line">{n.body}</p>
+      <div className="mt-0.5 text-xs text-slate-500">{n.who}{n.who && " · "}{n.at}</div>
+    </li>
+  );
+  return (
+    <div className="mt-3 border-t border-slate-200 pt-3">
+      <div className="eyebrow mb-2"><MessageSquareText className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Notes</div>
+      {now.length > 0 && <ul className="mb-2 space-y-1.5">{now.map(item)}</ul>}
+      {canWrite && (
+        <div className="space-y-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={1000} className="input" placeholder="Note on this room (stain on carpet, broken blind, owner asked…)" aria-label="Note on this room" />
+          <button type="button" onClick={add} disabled={busy || !text.trim()} className="btn-secondary w-full">Add note</button>
+        </div>
+      )}
+      {before.length > 0 && (
+        <details className="mt-2" open={now.length === 0}>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm text-slate-600">Earlier notes ({before.length})</summary>
+          <ul className="space-y-1.5">{before.map(item)}</ul>
+        </details>
+      )}
+      {!canWrite && shown.length === 0 && <p className="text-sm text-slate-500">No notes on this room yet.</p>}
     </div>
   );
 }

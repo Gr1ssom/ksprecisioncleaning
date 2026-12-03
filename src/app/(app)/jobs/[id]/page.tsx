@@ -16,7 +16,7 @@ import { clashesFor } from "@/lib/work";
 import { claimShift, decideClaim } from "@/app/actions/requests";
 import type { ShiftClaim } from "@/lib/types";
 import { TriangleAlert } from "lucide-react";
-import { RoomMap, type RoomLog } from "./RoomMap";
+import { RoomMap, type RoomLog, type RoomNoteView } from "./RoomMap";
 import { canOpenJob, canOpenLocation, canWorkJob } from "@/lib/access";
 import { isLead } from "@/lib/session";
 import { showAccessNotes } from "@/lib/scopeRules";
@@ -123,6 +123,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const names = Object.fromEntries((tickers.length ? (must(await sb.from("User").select("id, name").in("id", tickers), "team") as Pick<Profile, "id" | "name">[]) : []).map((u) => [u.id, u.name]));
   for (const c of a.roomChecks) logFor(c.roomId).checks[c.label] = { at: fmtTime(c.doneAt), who: names[c.userId] ?? "" };
   for (const roomId of Object.keys(briefing?.roomAckedAt ?? {})) logFor(roomId);
+  // Cleaners' notes per room: this visit's and earlier ones (newest first), so the next cleaner sees them.
+  const roomIds = layouts.flatMap((l) => l.rooms.map((r) => r.id));
+  const noteRows = roomIds.length ? must(await sb.from("RoomNote").select("id, roomId, assignmentId, body, createdAt, user:User(name)").in("roomId", roomIds).order("createdAt", { ascending: false }).limit(300), "room notes") as unknown as { id: string; roomId: string; assignmentId: string | null; body: string; createdAt: string; user: { name: string } | null }[] : [];
+  const roomNotes: Record<string, RoomNoteView[]> = {};
+  for (const n of noteRows) {
+    const list = (roomNotes[n.roomId] ??= []);
+    if (n.assignmentId === a.id || list.filter((x) => !x.thisVisit).length < 5) list.push({ id: n.id, body: n.body, who: n.user?.name ?? "", at: fmtDateTime(n.createdAt), thisVisit: n.assignmentId === a.id });
+  }
   const tasks = a.tasks ?? [];
 
   return (
@@ -297,7 +305,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
               rooms: allRooms.map((r) => ({ id: r.id, name: r.name, labels: briefing!.newTasks[r.id] ?? [], all: (briefing!.newTasks[r.id]?.length ?? 0) === r.tasks.length })),
             } : null}
             checks={a.roomChecks.map((c) => `${c.roomId}|${c.label}`)} spentSec={spentSec}
-            active={open ? { roomId: open.roomId, startedAt: open.startedAt } : null} usual={usual} photos={photos} />
+            active={open ? { roomId: open.roomId, startedAt: open.startedAt } : null} usual={usual} photos={photos} notes={roomNotes} />
         </section>
       ) : lead ? (
         <p className="muted mb-6">No floor plan yet. <Link className="text-brand-600 underline" href={`/locations/${a.locationId}`}>Trace one on the location</Link> to unlock the room map and room timers.</p>
