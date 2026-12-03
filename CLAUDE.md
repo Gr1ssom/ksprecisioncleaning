@@ -321,6 +321,11 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   `startRoom` (`roomGate` in `src/lib/fieldOps.ts`); the UI mirrors it with local state. Rules are
   in `src/lib/briefingRules.ts`, loading in `src/lib/briefing.ts`. Managers helping on someone
   else's job are not held up.
+- **Room notes:** whoever works a job (or a manager of it) can leave notes on any room (`RoomNote`:
+  room, job, person, text, field op `addRoomNote`, offline-capable with a client id). Notes stay with
+  the room: the job's room panel shows this visit's notes and the last 5 from earlier visits, the
+  room report counts them, and managers see recent ones on the location page. Internal only: never
+  on client links.
 - The job's room map is also the report: per room it shows start and stop times, time against usual,
   task ticks with their time, and when tasks were acknowledged (`RoomLog`, "Room report" table).
 
