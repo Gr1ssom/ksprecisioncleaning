@@ -217,7 +217,7 @@ export async function rescheduleJob(jobId: string, form: FormData) {
   const to = `/jobs/${jobId}`;
   const startTime = s(form, "startTime");
   const r = await moveWorkOrder(me, jobId, { date: s(form, "date") ?? "", startTime, endTime: form.has("endTime") ? s(form, "endTime") : undefined, reason: s(form, "reason") });
-  if ("error" in r) return back(to, r.error);
+  if ("error" in r) return back(`${to}?reschedule=1#reschedule`, r.error);
   back(`${to}?moved=1`);
 }
 
