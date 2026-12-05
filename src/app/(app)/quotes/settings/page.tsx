@@ -6,6 +6,8 @@ import { saveQuoteAddon, saveQuoteRules, setQuoteAddonActive } from "@/app/actio
 import { getQuoteRules, quoteAddons } from "@/lib/quotes";
 import { DEFAULT_QUOTE_RULES, QUOTE_FREQUENCIES, fmtDuration, priceQuote } from "@/lib/quote";
 import { money } from "@/lib/format";
+import { baseUrl } from "@/lib/email";
+import { ShareLink } from "@/components/ShareLink";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,7 @@ export default async function QuoteSettings({ searchParams }: { searchParams: Pr
   // A worked example so the numbers mean something: 3 bed, 2 bath, 1,800 sq ft, standard, every 2 weeks.
   const ex = priceQuote({ bedrooms: 3, fullBaths: 2, halfBaths: 0, sqft: 1800, multiplier: 1, serviceName: "Standard clean", frequency: "w2", addons: [] }, r);
   const ro = !owner;
+  const publicUrl = `${await baseUrl()}/get-quote`;
   const num = (name: string, label: string, value: number, hint?: string, step = "1") => (
     <div><label className="label" htmlFor={`q-${name}`}>{label}</label>
       <input id={`q-${name}`} name={name} type="number" step={step} min="0" inputMode="decimal" className="input" defaultValue={value} disabled={ro} required />
@@ -77,6 +80,12 @@ export default async function QuoteSettings({ searchParams }: { searchParams: Pr
                 <input id={`d-${f.value}`} name={`disc_${f.value}`} type="number" step="0.5" min="0" max="90" inputMode="decimal" className="input" defaultValue={r.discounts[f.value] ?? 0} disabled={ro} /></div>
             ))}
           </div>
+        </section>
+        <section className="card space-y-3">
+          <h2 className="h2">Online quotes</h2>
+          <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="publicEnabled" defaultChecked={r.publicEnabled} disabled={ro} className="h-5 w-5" />Anyone can ask for a quote on the public page</label>
+          <p className="text-sm text-slate-500">Visitors enter their home and see a price range (the size give or take the laser tolerance). Each request lands here as a draft quote marked Website, and managers get an alert. Link it from your website, Google profile or social pages:</p>
+          <ShareLink url={publicUrl} text="Get a cleaning quote from KS Precision Cleaning:" emailReady={false} />
         </section>
         <section className="card space-y-3">
           <h2 className="h2">Quote terms</h2>

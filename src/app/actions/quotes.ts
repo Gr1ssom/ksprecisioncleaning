@@ -183,6 +183,7 @@ export async function saveQuoteRules(form: FormData) {
   for (const k of ["hourlyRate", "minimum", "baseMinutes", "perBedroom", "perFullBath", "perHalfBath", "perThousandSqft", "validDays", "sqftTolerance"]) raw[k] = form.get(k);
   raw.discounts = Object.fromEntries(QUOTE_FREQUENCIES.map((f) => [f.value, form.get(`disc_${f.value}`)]));
   raw.roundDollars = form.get("roundDollars") === "on";
+  raw.publicEnabled = form.get("publicEnabled") === "on";
   const next = cleanQuoteRules(raw);
   await setSettings({ quoteRules: next });
   await audit(me, "price.rules", "Setting", "quoteRules", "Quote calculator settings changed", diff(prev as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>));

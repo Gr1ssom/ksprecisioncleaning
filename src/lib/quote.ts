@@ -28,13 +28,15 @@ export type QuoteRules = {
   sqftTolerance: number;
   /** Round prices to the nearest whole dollar (looks cleaner on a quote). */
   roundDollars: boolean;
+  /** The public "Get a quote" page (/get-quote) is open. */
+  publicEnabled: boolean;
 };
 
 export const DEFAULT_QUOTE_RULES: QuoteRules = {
   hourlyRate: 60, minimum: 150,
   baseMinutes: 45, perBedroom: 25, perFullBath: 35, perHalfBath: 15, perThousandSqft: 30,
   discounts: { once: 0, wd: 25, w1: 20, w2: 15, w4: 10, m: 5 },
-  validDays: 14, sqftTolerance: 10, roundDollars: true,
+  validDays: 14, sqftTolerance: 10, roundDollars: true, publicEnabled: true,
 };
 
 /** Saved rules (any shape) over the defaults: unknown keys dropped, bad numbers replaced. */
@@ -57,6 +59,7 @@ export function cleanQuoteRules(saved: unknown): QuoteRules {
     perHalfBath: num("perHalfBath", 0, 300), perThousandSqft: num("perThousandSqft", 0, 600),
     discounts: disc, validDays: Math.round(num("validDays", 1, 120)), sqftTolerance: num("sqftTolerance", 1, 50),
     roundDollars: typeof s.roundDollars === "boolean" ? s.roundDollars : DEFAULT_QUOTE_RULES.roundDollars,
+    publicEnabled: typeof s.publicEnabled === "boolean" ? s.publicEnabled : DEFAULT_QUOTE_RULES.publicEnabled,
   };
 }
 
@@ -129,6 +132,17 @@ export function priceQuote(q: QuoteInput, r: QuoteRules): QuoteResult {
     discountPct,
     minutes: Math.round(coreMinutes + q.addons.reduce((t, a) => t + Math.max(0, a.minutes || 0), 0)),
   };
+}
+
+/**
+ * The price range a customer sees on the public page before anyone has measured: the same clean
+ * priced with the square footage off by the laser tolerance either way (rounded to $5).
+ */
+export function quoteRange(q: QuoteInput, r: QuoteRules) {
+  const t = r.sqftTolerance / 100;
+  const at = (sqft: number) => priceQuote({ ...q, sqft: Math.max(1, Math.round(sqft)) }, r).perVisit;
+  const low = Math.floor(at(q.sqft * (1 - t)) / 5) * 5, high = Math.ceil(at(q.sqft * (1 + t)) / 5) * 5;
+  return { low: Math.min(low, high), high: Math.max(low, high) };
 }
 
 /** "3 h 50 min", "45 min". */

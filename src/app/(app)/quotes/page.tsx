@@ -42,7 +42,7 @@ export default async function QuotesPage({ searchParams }: { searchParams: Promi
             <Link key={r.id} href={`/quotes/${r.id}`} className="card block hover:border-slate-400">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{r.client?.name ?? r.prospectName}</span><Badge value={r.state} /></div>
+                  <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{r.client?.name ?? r.prospectName}</span><Badge value={r.state} />{r.source === "WEB" && <span className="badge bg-sky-100 text-sky-800">website</span>}</div>
                   <div className="mt-0.5 text-sm text-slate-500">{r.number} · {r.serviceType?.name ?? "Cleaning"} · {frequencyLabel(r.frequency)}</div>
                   <div className="text-xs text-slate-500">{homeSize(r)}{r.sqftMeasured ? " (laser)" : ""} · {fmtDate(r.createdAt.slice(0, 10))}{r.validUntil && r.state === "SENT" ? ` · valid until ${fmtDate(r.validUntil)}` : ""}</div>
                 </div>

@@ -103,3 +103,12 @@ BEGIN
     EXECUTE format('CREATE TRIGGER app_change AFTER INSERT OR UPDATE OR DELETE ON public.%I FOR EACH STATEMENT EXECUTE FUNCTION public.notify_app_change()', t);
   END LOOP;
 END $$;
+
+-- Where a quote came from: made by staff, or asked for on the public "Get a quote" page.
+ALTER TABLE "Quote" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'STAFF';
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Quote_source_check') THEN
+    ALTER TABLE "Quote" ADD CONSTRAINT "Quote_source_check" CHECK ("source" IN ('STAFF', 'WEB'));
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS "Quote_source_createdAt_idx" ON "Quote" ("source", "createdAt");

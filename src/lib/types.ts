@@ -220,8 +220,9 @@ export type Quote = {
   prospectName: string | null; prospectEmail: string | null; prospectPhone: string | null; address: string | null;
   serviceTypeId: string | null; frequency: string;
   bedrooms: number; fullBaths: number; halfBaths: number; sqft: number; sqftMeasured: boolean;
-  inputs: { addonIds?: string[]; cleaners?: number; multiplier?: number; serviceName?: string };
+  inputs: { addonIds?: string[]; cleaners?: number; multiplier?: number; serviceName?: string; range?: { low: number; high: number } };
   lines: { kind: string; description: string; amount: number }[];
   perVisit: number; oneTime: number; minutes: number; note: string | null; validUntil: string | null; token: string;
   createdById: string | null; createdAt: string; sentAt: string | null; answeredAt: string | null; answerNote: string | null;
+  source?: "STAFF" | "WEB";
 };

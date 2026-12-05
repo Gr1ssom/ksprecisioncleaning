@@ -7,7 +7,13 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
 - Next.js 15 (App Router, server components + server actions), React 19, TypeScript, Tailwind v4.
 - **Supabase only** (no Prisma, no other database layer):
   - **Auth:** Supabase Auth email + password. `@supabase/ssr` keeps the session in cookies;
-    `src/middleware.ts` refreshes it and sends signed-out visitors to `/login`.
+    `src/middleware.ts` refreshes it and sends signed-out visitors to `/login`. Tokens are ES256: the
+    middleware and `currentUser()` verify them locally with `getClaims()` (no Auth round trip per page
+    or prefetch); `currentUser()` loads the profile and, below `aal2`, the person's factors from Auth in
+    parallel. Turned-off people are stopped by `User.active`.
+  - **Speed:** every round trip to Supabase costs 50–200 ms. Load what doesn't depend on another
+    answer in one `Promise.all`, never `await` in a row. `src/app/(app)/loading.tsx` shows at once on
+    every tap. `vercel.json` pins functions to `cle1` (Cleveland), next to the database (us-east-2).
   - **Data:** `supabase-js` on the server only. `admin()` in `src/lib/supabase/server.ts` uses
     `SUPABASE_SECRET_KEY`; every page and action calls `requireUser()` (role check) first. Wrap
     results in `must()` so errors are never silent. Row types live in `src/lib/types.ts`.
@@ -245,6 +251,12 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   with the laser, `sqftMeasuredAt`/`sqftMeasuredById` (location page "Home size", `saveHomeSize`). An
   estimate never overwrites a laser measurement. A measurement further than `sqftTolerance`% from a
   sent/accepted quote's estimate (`sqftCheck()`) shows a re-quote banner on the location and the quote.
+- **Public quote page** `/get-quote` (in `PUBLIC`; indexable, meant to be linked from the website): anyone
+  enters their home and sees a price range (`quoteRange()`: the size ± the laser tolerance, to $5).
+  `requestWebQuote` (`src/app/actions/webQuote.ts`, no `requireUser`) recomputes the price on the server
+  and saves a DRAFT `Quote` with `source = 'WEB'`, then alerts managers. A hidden honeypot field and limits
+  (3 a day per email/phone, 60 a day in all) keep spam out. The owner turns it off in Quote prices
+  (`publicEnabled`). Nothing binding is shown: a manager checks, edits and sends the quote.
 
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)

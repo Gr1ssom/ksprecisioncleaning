@@ -40,6 +40,9 @@ export default async function QuotePage({ params, searchParams }: { params: Prom
           <a href={`/quotes/${q.id}/pdf?view=1`} target="_blank" rel="noreferrer" className="btn-secondary"><FileText className="h-4 w-4" />View</a>
         </div>} />
       {sp.error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 300)}</div>}
+      {q.source === "WEB" && state === "DRAFT" && (
+        <div className="mb-4 rounded-xl bg-sky-50 p-3 text-sm text-sky-900">Asked for on the website. They were shown {q.inputs.range ? `$${q.inputs.range.low}–$${q.inputs.range.high}` : "a price range"}. Check the details (call them, or measure with the laser), edit if needed, then send.</div>
+      )}
       {sp.sent === "email" && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Emailed to {to.email}. They can accept it online.</div>}
       {sp.answered && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Recorded as {sp.answered}.{sp.note ? ` ${sp.note}` : ""}</div>}
 

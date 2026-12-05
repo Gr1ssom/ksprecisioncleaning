@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_QUOTE_RULES, cleanHome, cleanQuoteRules, fmtDuration, homeSize, priceQuote, quoteState, sqftCheck, teamMinutes, type QuoteInput } from "../src/lib/quote";
+import { DEFAULT_QUOTE_RULES, cleanHome, cleanQuoteRules, fmtDuration, quoteRange, homeSize, priceQuote, quoteState, sqftCheck, teamMinutes, type QuoteInput } from "../src/lib/quote";
 import { quotePdf, quotePdfName, type QuotePdfData } from "../src/lib/quotePdf";
 
 const R = DEFAULT_QUOTE_RULES;
@@ -43,13 +43,24 @@ describe("priceQuote", () => {
   });
 });
 
+describe("quoteRange", () => {
+  it("brackets the price by the laser tolerance on square footage, to $5", () => {
+    // 1,620 sq ft → $239 and 1,980 sq ft → $250 (see priceQuote above).
+    expect(quoteRange(home, R)).toEqual({ low: 235, high: 250 });
+  });
+  it("collapses to the minimum for a tiny home", () => {
+    expect(quoteRange({ ...home, bedrooms: 0, fullBaths: 1, sqft: 300 }, R)).toEqual({ low: 150, high: 150 });
+  });
+});
+
 describe("cleanQuoteRules", () => {
   it("falls back to the defaults for junk", () => {
     expect(cleanQuoteRules(null)).toEqual(R);
     expect(cleanQuoteRules({ hourlyRate: "abc", minimum: -5, discounts: { w1: 200, w2: "12" }, roundDollars: "yes" })).toEqual({ ...R, discounts: { ...R.discounts, w2: 12 } });
   });
   it("keeps good values and forces no discount on one-time", () => {
-    const r = cleanQuoteRules({ hourlyRate: 72.5, validDays: 30.4, discounts: { once: 10 } });
+    const r = cleanQuoteRules({ hourlyRate: 72.5, validDays: 30.4, discounts: { once: 10 }, publicEnabled: false });
+    expect(r.publicEnabled).toBe(false);
     expect(r.hourlyRate).toBe(72.5);
     expect(r.validDays).toBe(30);
     expect(r.discounts.once).toBe(0);

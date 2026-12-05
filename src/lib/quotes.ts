@@ -64,3 +64,14 @@ export function pdfData(q: QuoteRow, rules: QuoteRules, acceptUrl: string | null
     lines: q.lines, perVisit: q.perVisit, oneTime: q.oneTime, minutes: q.minutes, note: q.note, acceptUrl, tolerancePct: rules.sqftTolerance,
   };
 }
+
+/** What the public "Get a quote" page may show: active services with their multiplier, active add-ons, the rules. */
+export async function publicQuoteOptions() {
+  const [rules, addons, services] = await Promise.all([
+    getQuoteRules(),
+    quoteAddons(),
+    admin().from("ServiceType").select("id, name, quoteMultiplier").eq("active", true).order("sortOrder").order("name")
+      .then((r) => (must(r, "services") as { id: string; name: string; quoteMultiplier: number }[]).map((t) => ({ id: t.id, name: t.name, multiplier: Number(t.quoteMultiplier ?? 1) }))),
+  ]);
+  return { rules, services, addons: addons.map((a) => ({ id: a.id, name: a.name, price: a.price, minutes: a.minutes })) };
+}
