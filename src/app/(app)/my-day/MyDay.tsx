@@ -4,9 +4,10 @@ import Link from "next/link";
 import {
   Check, ChevronLeft, ChevronRight, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Minus, Moon, Pill, Plus, Search, Sun, Trash2, X,
 } from "lucide-react";
-import { MEALS, addDay, daysBetween, fifths, lastDays, medStreak, moonPhase, nextHalloween, partOfDay, upcoming, type Board } from "@/lib/myday";
+import { MEALS, addDay, daysBetween, fifths, tapWater, type Look, lastDays, medStreak, moonPhase, nextHalloween, partOfDay, upcoming, type Board } from "@/lib/myday";
 import { saveBoard, findWeatherPlace } from "@/app/actions/myday";
 import type { Weather } from "@/lib/weather";
+import { LookToggle } from "@/components/LookToggle";
 
 export type DayJob = { id: string; date: string; start: string; end: string | null; status: string; title: string; service: string | null; who: string | null; price: number | null };
 export type WorkSummary = {
@@ -28,8 +29,8 @@ const clock = (t: string | null | undefined) => {
 const dayLabel = (d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" }) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-export function MyDay({ initial, today, jobs, work, owner, weather, firstName, placeName }: {
-  initial: Board; today: string; jobs: DayJob[]; work: WorkSummary | null; owner: boolean; weather: Weather | null; firstName: string; placeName: string;
+export function MyDay({ initial, today, jobs, work, owner, look, weather, firstName, placeName }: {
+  initial: Board; today: string; jobs: DayJob[]; work: WorkSummary | null; owner: boolean; look: Look; weather: Weather | null; firstName: string; placeName: string;
 }) {
   const [b, setB] = useState<Board>(initial);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | string>("idle");
@@ -51,12 +52,11 @@ export function MyDay({ initial, today, jobs, work, owner, weather, firstName, p
   }, [b]);
 
   const set = (f: (x: Board) => Board) => setB((x) => f(structuredClone(x)));
-  const spooky = b.theme === "halloween";
 
   return (
-    <div className={spooky ? "theme-halloween -mx-2 rounded-xl px-3 py-5 md:mx-0 md:px-6 md:py-6" : ""}>
+    <div>
       <div className="@container space-y-5">
-        <Header set={set} today={today} firstName={firstName} spooky={spooky} />
+        <Header today={today} firstName={firstName} look={look} />
         <WeatherCard weather={weather} placeName={placeName} />
         <CountdownTiles b={b} today={today} />
         <div className="text-right text-xs text-slate-500" aria-live="polite">
@@ -78,7 +78,7 @@ export function MyDay({ initial, today, jobs, work, owner, weather, firstName, p
           <Notes b={b} set={set} />
         </div>
         <Journal b={b} set={set} today={today} />
-        <Settings b={b} set={set} placeName={placeName} />
+        <Settings b={b} set={set} placeName={placeName} look={look} />
       </div>
     </div>
   );
@@ -125,7 +125,7 @@ function useClock() {
 }
 const chicagoHour = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(d));
 
-function Header({ set, today, firstName, spooky }: Omit<Part, "b"> & { firstName: string; spooky: boolean }) {
+function Header({ today, firstName, look }: { today: string; firstName: string; look: Look }) {
   const now = useClock();
   const moon = useMemo(() => moonPhase(new Date(today + "T12:00:00Z")), [today]);
   const time = now ? new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(now) : "";
@@ -146,9 +146,7 @@ function Header({ set, today, firstName, spooky }: Omit<Part, "b"> & { firstName
         <div>
           <div className="myday-title font-serif text-lg font-bold text-slate-900">{moon.name}</div>
           <div className="text-xs text-slate-500">{moon.lit}% lit · {moon.toFull === 0 ? "full tonight" : `full moon in ${moon.toFull} day${moon.toFull === 1 ? "" : "s"}`}</div>
-          <button type="button" className="mt-1 min-h-10 text-xs font-semibold text-slate-600 underline" onClick={() => set((x) => ({ ...x, theme: spooky ? "classic" : "halloween" }))}>
-            {spooky ? "Classic look" : "Halloween look"}
-          </button>
+          <LookToggle look={look} variant="link" />
         </div>
       </div>
     </header>
@@ -522,30 +520,66 @@ function Food({ b, set, today }: Part) {
     </Card>
   );
 }
-function Tumbler({ fill }: { fill: number }) {
+/**
+ * One tumbler: five tap sections, bottom to top. Tapping a section fills the tumbler to it (tapping the
+ * top filled one again takes that fifth off). The water rises with a wave, bubbles and a falling drop.
+ */
+function Tumbler({ index, fill, n, onTap, drop }: { index: number; fill: number; n: number; onTap: (section: number) => void; drop: number }) {
   return (
-    <svg viewBox="0 0 24 32" className="h-10 w-8" aria-hidden>
-      <defs><clipPath id={`cup-${fill}`}><path d="M3 2h18l-2 28H5z" /></clipPath></defs>
-      <rect x="0" y={32 - 32 * fill} width="24" height={32 * fill} className="fill-slate-400" clipPath={`url(#cup-${fill})`} />
-      <path d="M3 2h18l-2 28H5z" fill="none" className="stroke-slate-700" strokeWidth="1.5" strokeLinejoin="round" />
-    </svg>
+    <div className="water-tumbler relative h-[130px] w-[72px] shrink-0">
+      <div className="water-glass absolute inset-0">
+        <div className="water-fill absolute inset-x-0 bottom-0" style={{ height: `${fill * 100}%` }}>
+          {fill > 0 && (
+            <>
+              <svg className="water-wave" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden><path d="M0 4 Q15 0 30 4 T60 4 T90 4 T120 4 V8 H0Z" /></svg>
+              <svg className="water-wave water-wave-back" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden><path d="M0 4 Q15 8 30 4 T60 4 T90 4 T120 4 V8 H0Z" /></svg>
+              <div className="absolute inset-0 overflow-hidden" aria-hidden>
+                {[18, 46, 70].map((x, k) => <span key={k} className="water-bubble" style={{ left: `${x}%`, animationDelay: `${k * 0.8 + index * 0.3}s` }} />)}
+              </div>
+            </>
+          )}
+        </div>
+        {[1, 2, 3, 4].map((k) => <span key={k} className="water-tick" style={{ bottom: `${k * 20}%` }} aria-hidden />)}
+        {drop > 0 && <span key={drop} className="water-drop" style={{ "--to": `${(1 - fill) * 100}%` } as React.CSSProperties} aria-hidden />}
+      </div>
+      <svg viewBox="0 0 72 130" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+        <path d="M3 3h66l-7 124H10z" fill="none" className="stroke-slate-700" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+      <div className="absolute inset-0 flex flex-col-reverse">
+        {[0, 1, 2, 3, 4].map((k) => {
+          const level = index * 5 + k + 1;
+          return (
+            <button key={k} type="button" className="flex-1 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
+              aria-label={`Tumbler ${index + 1}, ${k === 4 ? "full" : `${k + 1}/5`}`} aria-pressed={n >= level} onClick={() => onTap(k)} />
+          );
+        })}
+      </div>
+    </div>
   );
 }
 function Water({ b, set, today }: Part) {
   const n = b.water[today] ?? 0;
   const oz = Math.round((n / 5) * b.cup);
-  const cups = Math.max(3, Math.ceil(n / 5) + (n % 5 === 0 ? 1 : 0));
-  const add = (d: number) => set((x) => ({ ...x, water: { ...x.water, [today]: Math.max(0, Math.min(60, (x.water[today] ?? 0) + d)) } }));
+  const cups = Math.max(3, Math.min(12, Math.floor(n / 5) + 1));
+  const [drop, setDrop] = useState<{ cup: number; k: number } | null>(null);
+  const setN = (next: number) => {
+    if (next > n) setDrop((d) => ({ cup: Math.floor((next - 1) / 5), k: (d?.k ?? 0) + 1 }));
+    set((x) => ({ ...x, water: { ...x.water, [today]: Math.max(0, Math.min(60, next)) } }));
+  };
   return (
     <Card title="Water" action={<span className="text-xs text-slate-500">{oz} oz</span>}>
-      <div className="flex flex-wrap items-end gap-1">
-        {Array.from({ length: cups }, (_, i) => <Tumbler key={i} fill={Math.max(0, Math.min(1, (n - i * 5) / 5))} />)}
+      <p className="mb-2 text-xs text-slate-500">Tap a tumbler where the water is up to.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        {Array.from({ length: cups }, (_, i) => (
+          <Tumbler key={i} index={i} n={n} fill={Math.max(0, Math.min(1, (n - i * 5) / 5))}
+            onTap={(k) => setN(tapWater(n, i, k))} drop={drop?.cup === i ? drop.k : 0} />
+        ))}
       </div>
-      <div className="mt-2 text-sm text-slate-700">{fifths(n)} tumbler{n === 5 ? "" : "s"} of {b.cup} oz</div>
+      <div className="mt-2 text-sm text-slate-700" aria-live="polite">{fifths(n)} tumbler{n === 5 ? "" : "s"} of {b.cup} oz</div>
       <div className="mt-2 grid grid-cols-[auto_1fr_1fr] gap-2">
-        <button type="button" className="btn-secondary px-3" onClick={() => add(-1)} aria-label="Less water" disabled={!n}><Minus className="h-4 w-4" /></button>
-        <button type="button" className="btn-secondary px-2" onClick={() => add(1)}><Plus className="h-4 w-4" />1/5</button>
-        <button type="button" className="btn-primary px-2" onClick={() => add(5)}><Plus className="h-4 w-4" />Full</button>
+        <button type="button" className="btn-secondary px-3" onClick={() => setN(n - 1)} aria-label="Less water" disabled={!n}><Minus className="h-4 w-4" /></button>
+        <button type="button" className="btn-secondary px-2" onClick={() => setN(n + 1)}><Plus className="h-4 w-4" />1/5</button>
+        <button type="button" className="btn-primary px-2" onClick={() => setN(n + 5)}><Plus className="h-4 w-4" />Full</button>
       </div>
     </Card>
   );
@@ -653,7 +687,7 @@ function Journal({ b, set, today }: Part) {
 }
 
 // ---------- Settings ----------
-function Settings({ b, set, placeName }: Omit<Part, "today"> & { placeName: string }) {
+function Settings({ b, set, placeName, look }: Omit<Part, "today"> & { placeName: string; look: Look }) {
   return (
     <details className="card">
       <summary className="eyebrow flex min-h-10 cursor-pointer items-center">My day settings</summary>
@@ -670,12 +704,8 @@ function Settings({ b, set, placeName }: Omit<Part, "today"> & { placeName: stri
             {[20, 30, 40].map((c) => <option key={c} value={c}>{c} oz</option>)}
           </select></div>
         <div className="sm:col-span-2">
-          <span className="label">Look</span>
-          <div className="flex gap-2">
-            {(["classic", "halloween"] as const).map((t) => (
-              <button key={t} type="button" onClick={() => set((x) => ({ ...x, theme: t }))} className={`chip ${b.theme === t ? "bg-ink text-paper" : "bg-slate-100 text-slate-700"}`}>{t === "classic" ? "Classic" : "Halloween"}</button>
-            ))}
-          </div>
+          <span className="label">Look (the whole app, just for you)</span>
+          <LookToggle look={look} />
         </div>
         <div className="sm:col-span-2">
           <span className="label">Weather for {placeName}</span>

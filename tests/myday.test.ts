@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOME_PLACE, lastDays, partOfDay, cleanAreas, cleanBoard, cleanLink, cleanRadius, daysBetween, emptyBoard, fifths, medStreak, moonPhase, nextHalloween, parseScanReply, upcoming } from "../src/lib/myday";
+import { HOME_PLACE, cleanLook, tapWater, lastDays, partOfDay, cleanAreas, cleanBoard, cleanLink, cleanRadius, daysBetween, emptyBoard, fifths, medStreak, moonPhase, nextHalloween, parseScanReply, upcoming } from "../src/lib/myday";
 
 describe("My day board", () => {
   it("cleans anything into a well-formed board", () => {
@@ -25,10 +25,11 @@ describe("My day board", () => {
     expect("evil" in b).toBe(false);
     expect(cleanBoard({ place: { name: "x", lat: 200, lng: 0 } }).place).toBeNull();
   });
-  it("keeps the look and defaults the weather to Sullivan", () => {
-    expect(cleanBoard({}).theme).toBe("classic");
-    expect(cleanBoard({ theme: "halloween" }).theme).toBe("halloween");
-    expect(cleanBoard({ theme: "neon" }).theme).toBe("classic");
+  it("reads the look and defaults the weather to Sullivan", () => {
+    expect(cleanLook("halloween")).toBe("halloween");
+    expect(cleanLook("neon")).toBe("classic");
+    expect(cleanLook(undefined)).toBe("classic");
+    expect("theme" in cleanBoard({ theme: "halloween" })).toBe(false); // the look lives on the person now
     expect(HOME_PLACE.name).toBe("Sullivan, MO");
     expect(Math.abs(HOME_PLACE.lat - 38.21)).toBeLessThan(0.05);
   });
@@ -51,6 +52,13 @@ describe("My day board", () => {
     expect(medStreak({ "2026-12-03": both, "2026-12-04": both }, "2026-12-05")).toBe(2); // today not done yet
     expect(medStreak({ "2026-12-03": both, "2026-12-04": both, "2026-12-05": both }, "2026-12-05")).toBe(3);
     expect(medStreak({ "2026-12-02": both, "2026-12-04": { am: "08:00" } }, "2026-12-05")).toBe(0);
+  });
+  it("fills a tumbler to the section tapped", () => {
+    expect(tapWater(0, 0, 2)).toBe(3); // third fifth of the first tumbler
+    expect(tapWater(3, 0, 2)).toBe(2); // tapping the top filled fifth again takes it off
+    expect(tapWater(3, 0, 0)).toBe(1); // tapping lower lowers the level
+    expect(tapWater(5, 1, 0)).toBe(6); // first fifth of the second tumbler
+    expect(tapWater(0, 20, 4)).toBe(60); // never past the cap
   });
   it("writes water in fifths of a tumbler", () => {
     expect(fifths(0)).toBe("0");

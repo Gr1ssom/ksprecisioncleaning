@@ -8,7 +8,7 @@ import { notify } from "@/lib/notify";
 import { fmtDate, today } from "@/lib/format";
 import { locationManageable, scopeOf } from "@/lib/access";
 import { locationInScope } from "@/lib/scopeRules";
-import { cleanPauses, describeEnd, describeSeries, parseRepeat, seriesDates } from "@/lib/series";
+import { cleanPauses, describeEnd, describeSeries, parseRepeat, patternFromChoice, seriesDates } from "@/lib/series";
 import { replanSeries, topUpSeries } from "@/lib/seriesJobs";
 import { reorderCheck } from "@/lib/purchasing";
 import { trainingProblem } from "@/lib/training";
@@ -17,7 +17,15 @@ import type { Role } from "@/lib/session";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
 const lines = (v: string | null) => (v ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
-const back = (path: string, error?: string) => { revalidatePath("/", "layout"); redirect(error ? `${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}` : path); };
+/** Redirect, adding ?error=… before any #anchor so the page still scrolls to it. */
+const back = (path: string, error?: string) => {
+  revalidatePath("/", "layout");
+  if (!error) redirect(path);
+  const [p, hash] = path.split("#");
+  redirect(`${p}${p.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}${hash ? `#${hash}` : ""}`);
+};
+/** Add a query flag to a path that may end in #anchor. */
+const withFlag = (path: string, flag: string) => { const [p, hash] = path.split("#"); return `${p}${p.includes("?") ? "&" : "?"}${flag}${hash ? `#${hash}` : ""}`; };
 
 /** Is this person allowed to work at this location (their scope)? Null person = open shift. */
 async function personFits(userId: string | null, locationId: string) {
@@ -42,7 +50,9 @@ export async function saveSeries(form: FormData) {
   // Saving an existing one-off job with "Repeats" set: it becomes the series' first visit.
   const fromJobId = id ? null : s(form, "id");
   const startDate = String(form.get("date") ?? form.get("startDate") ?? "");
-  const errorTo = id ? `/jobs/series/${id}` : fromJobId ? `/jobs/${fromJobId}/edit` : "/jobs/new";
+  // The client page's quick "how often" form comes back to that client, not the job screens.
+  const returnTo = s(form, "returnTo")?.startsWith("/clients") ? s(form, "returnTo")! : null;
+  const errorTo = returnTo ?? (id ? `/jobs/series/${id}` : fromJobId ? `/jobs/${fromJobId}/edit` : "/jobs/new");
   const parsed = parseRepeat({ get: (k) => s(form, k), getAll: (k) => form.getAll(k).map(String) }, startDate);
   if (!parsed.ok) return back(errorTo, parsed.error);
   if (!parsed.value) return back(errorTo, "Pick how often it repeats.");
@@ -109,7 +119,35 @@ export async function saveSeries(form: FormData) {
     await notify(ok, { kind: "open_shift", title: `Open repeating shift: ${loc.name}`, body: `${how}. Ask for a visit if you can take it.`, url: "/jobs?who=open" });
   }
   if (job && job.userId && job.userId !== data.userId) await notify([job.userId], { kind: "job", title: `Job moved to someone else: ${loc.name}`, body: `${fmtDate(job.date)}`, url: "/jobs" });
-  return back(`/jobs/series/${row.id}?created=${job ? "job" : "1"}`);
+  return back(returnTo ? withFlag(returnTo, "saved=schedule") : `/jobs/series/${row.id}?created=${job ? "job" : "1"}`);
+}
+
+/**
+ * Change only how often a series repeats (the client page's quick form): a quick choice and the date
+ * of the first visit at the new frequency. Who, when, what and the end stay as they are; every future
+ * visit that still follows the series is replanned (visits changed on their own are left alone).
+ */
+export async function changeFrequency(seriesId: string, form: FormData) {
+  const me = await requireUser("MANAGER");
+  const sb = admin();
+  const returnTo = s(form, "returnTo")?.startsWith("/clients") ? s(form, "returnTo")! : `/jobs/series/${seriesId}`;
+  const prev = must(await sb.from("JobSeries").select("*, location:Location(name)").eq("id", seriesId).single(), "series") as JobSeries & { location: { name: string } };
+  if (!(await locationManageable(me, prev.locationId))) return back(returnTo, "That series is outside the clients and locations you manage.");
+  if (!prev.active) return back(returnTo, "That series is stopped. Open it on Jobs → Series to start it again.");
+  const from = s(form, "from") ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return back(returnTo, "Pick the date of the first visit at the new frequency.");
+  if (from < today()) return back(returnTo, "Pick a first visit from today on. Past visits stay as they are.");
+  const rule = patternFromChoice(s(form, "repeat") ?? "", from);
+  if (!rule) return back(returnTo, "Pick how often to clean.");
+  if (prev.endDate && prev.endDate < from) return back(returnTo, `This series ends ${fmtDate(prev.endDate)}, before that date. Change the end on the series page.`);
+  const next = { ...rule, startDate: from };
+  const row = must(await sb.from("JobSeries").update({ ...next, updatedAt: new Date().toISOString() }).eq("id", seriesId).select("*").single(), "save how often") as JobSeries;
+  const r = await replanSeries(row);
+  const how = `${describeSeries(row)} at ${row.startTime}`;
+  await audit(me, "series.update", "JobSeries", seriesId, `Series at ${prev.location.name}: now ${how}, from ${fmtDate(from)}. Future visits: ${r.updated} updated, ${r.added} added, ${r.removed + r.cancelled} taken off`,
+    diff(prev as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>));
+  await notify([prev.userId], { kind: "job", title: `Repeating job changed: ${prev.location.name}`, body: `Now ${how}, from ${fmtDate(from)}.`, url: "/jobs" });
+  return back(withFlag(returnTo, "saved=schedule"));
 }
 
 /** Pause a series between two dates (no visits then), or take a pause off. Visits already made in the range come off. */

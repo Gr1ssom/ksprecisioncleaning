@@ -3,6 +3,8 @@ import { authClient } from "@/lib/supabase/server";
 import { Badge, PageHeader } from "@/components/ui";
 import { ROLE_INFO } from "@/lib/team";
 import { PasswordForm, TwoStep } from "./AccountForms";
+import { LookToggle } from "@/components/LookToggle";
+import { cleanLook } from "@/lib/myday";
 import { admin, must } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
 import { ReviewView } from "../team/[id]/PeoplePanels";
@@ -33,6 +35,11 @@ export default async function Account() {
             After your password, you&apos;ll enter a code from an authenticator app on your phone.
           </p>
           <TwoStep enabledFactorId={factor?.id ?? null} />
+        </section>
+        <section className="card">
+          <h2 className="h2 mb-1">Look</h2>
+          <p className="muted mb-3">Changes the whole app for you only: the black and white classic look, or the dark Halloween theme.</p>
+          <LookToggle look={cleanLook(me.look)} />
         </section>
         {reviews.length > 0 && (
           <section className="card lg:col-span-2">

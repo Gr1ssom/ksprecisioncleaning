@@ -5,13 +5,15 @@ import { PageHeader } from "@/components/ui";
 import { saveClient } from "@/app/actions/manage";
 import { money } from "@/lib/format";
 import Link from "next/link";
-import { BookOpen, MapPin } from "lucide-react";
+import { BookOpen, MapPin, Repeat } from "lucide-react";
 import { NewLocations } from "./NewLocations";
 import { HomeFlags } from "@/components/HomeFlags";
 import { scopeOf } from "@/lib/access";
 import { ShareLink } from "@/components/ShareLink";
 import { baseUrl, emailConfigured } from "@/lib/email";
 import { emailPortalLink, rotatePortalToken } from "@/app/actions/quality";
+import { ClientSchedule, scheduleSummary, type ScheduleSeries } from "./ClientSchedule";
+import { today as todayDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -95,26 +97,40 @@ function ClientFields({ c, services }: { c?: C; services: Svc[] }) {
   );
 }
 
-export default async function Clients() {
+export default async function Clients({ searchParams }: { searchParams: Promise<{ open?: string; error?: string; saved?: string }> }) {
   const me = await requireUser("MANAGER");
   const scope = await scopeOf(me.id, me.role);
   const sb = admin();
-  const base = await baseUrl();
-  const [c, st] = await Promise.all([
-    sb.from("Client").select("*, locations:Location(id, name, address, latitude, active), sops:Sop(id, title), rates:ClientRate(*), invoices:Invoice(id, status)").order("name"),
+  const sp = await searchParams;
+  const today = todayDate();
+  const [base, c, st, rSeries, rNext, rTeam] = await Promise.all([
+    baseUrl(),
+    sb.from("Client").select("*, locations:Location(id, name, address, latitude, active, jobTemplate), sops:Sop(id, title), rates:ClientRate(*), invoices:Invoice(id, status)").order("name"),
     sb.from("ServiceType").select("*").eq("active", true).order("sortOrder").order("name"),
+    sb.from("JobSeries").select("*, user:User!JobSeries_userId_fkey(name), serviceType:ServiceType(name)").eq("active", true).order("createdAt"),
+    sb.from("Assignment").select("seriesId, date").not("seriesId", "is", null).eq("status", "SCHEDULED").gte("date", today).order("date").limit(5000),
+    sb.from("User").select("id, name").eq("active", true).order("name"),
   ]);
+  const nextBy = new Map<string, string>();
+  for (const v of must(rNext, "next visits") as { seriesId: string; date: string }[]) if (!nextBy.has(v.seriesId)) nextBy.set(v.seriesId, v.date);
+  const allSeries = (must(rSeries, "repeating jobs") as Omit<ScheduleSeries, "next">[]).map((x) => ({ ...x, next: nextBy.get(x.id) ?? null }));
+  const team = must(rTeam, "team") as { id: string; name: string }[];
   const services = must(st, "services") as ServiceType[];
-  const clients = (must(c, "clients") as (Client & { locations: Pick<Location, "id" | "name" | "address" | "latitude" | "active">[]; sops: { id: string; title: string }[]; rates: ClientRate[]; invoices: { id: string; status: string }[] })[])
+  const clients = (must(c, "clients") as (Client & { locations: Pick<Location, "id" | "name" | "address" | "latitude" | "active" | "jobTemplate">[]; sops: { id: string; title: string }[]; rates: ClientRate[]; invoices: { id: string; status: string }[] })[])
     .filter((x) => !scope || scope.clientIds.includes(x.id))
     .map((x) => ({ ...x, locations: x.locations.filter((l) => !scope || scope.locationIds.includes(l.id)) }))
     .map((x) => ({ ...x, locations: [...x.locations].sort((a, b) => a.name.localeCompare(b.name)), sops: [...x.sops].sort((a, b) => a.title.localeCompare(b.title)), invoices: x.invoices.filter((i) => i.status === "SENT") }));
   return (
     <>
       <PageHeader title="Clients" />
+      {sp.error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
+      {sp.saved === "schedule" && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Saved. Future visits now follow the new frequency.</div>}
       <div className="space-y-3">
-        {clients.map((c) => (
-          <details key={c.id} className="card">
+        {clients.map((c) => {
+          const series = allSeries.filter((x) => c.locations.some((l) => l.id === x.locationId));
+          const often = scheduleSummary(series);
+          return (
+          <details key={c.id} id={`client-${c.id}`} className="card scroll-mt-4" open={sp.open === c.id}>
             <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
               <span>
                 <span className="font-semibold">{c.name}</span> <span className="text-sm text-slate-500">· {c.contactName ?? "no contact"} · {c.email ?? "no email"}</span> <HomeFlags c={c} />
@@ -127,11 +143,13 @@ export default async function Clients() {
               </span>
               <span className="flex gap-2 text-xs">
                 <span className="badge bg-slate-100 text-slate-700">{c.locations.length} location{c.locations.length === 1 ? "" : "s"}</span>
+                {often ? <span className="badge bg-slate-100 text-slate-700"><Repeat className="mr-1 h-3 w-3" />{often}</span> : c.locations.some((l) => l.active) && <span className="badge bg-amber-100 text-amber-800">no repeating cleans</span>}
                 {c.invoices.length > 0 && <span className="badge bg-blue-100 text-blue-700">{c.invoices.length} unpaid</span>}
                 {c.reportsEnabled && <span className="badge bg-emerald-100 text-emerald-700">reports on</span>}
                 {c.waveCustomerId ? <span className="badge bg-emerald-100 text-emerald-700">linked to Wave</span> : <span className="badge bg-slate-100 text-slate-500">not in Wave yet</span>}
               </span>
             </summary>
+            <ClientSchedule clientId={c.id} locations={c.locations} series={series} services={services} team={team} today={today} />
             <ClientFields c={c} services={services} />
             <div className="mt-4 border-t border-slate-200 pt-3">
               <div className="label">Client portal</div>
@@ -149,7 +167,8 @@ export default async function Clients() {
               )}
             </div>
           </details>
-        ))}
+          );
+        })}
         <details className="card"><summary className="cursor-pointer font-semibold text-brand-600">New client</summary><ClientFields services={services} /></details>
       </div>
     </>
