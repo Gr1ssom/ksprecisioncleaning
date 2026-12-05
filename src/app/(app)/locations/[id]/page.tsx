@@ -23,10 +23,11 @@ import { RoomTimeTable } from "@/components/RoomTimeTable";
 import { serviceTypes } from "@/lib/pricing";
 import { parseTemplate } from "@/lib/templates";
 import { saveJobTemplate } from "@/app/actions/quality";
+import { HomeSize } from "./HomeSize";
 
 export const dynamic = "force-dynamic";
 
-export default async function LocationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string }> }) {
+export default async function LocationPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; homeSaved?: string; error?: string }> }) {
   const sp = await searchParams;
   const user = await requireUser();
   const { id } = await params;
@@ -71,6 +72,8 @@ export default async function LocationPage({ params, searchParams }: { params: P
       {loc.accessNotes && (showAccess
         ? <div className="card mb-5 text-sm"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{loc.accessNotes}</div>
         : <div className="card mb-5 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of your job here.</div>)}
+
+      {mgr && <HomeSize loc={loc} error={sp.error} saved={!!sp.homeSaved} />}
 
       <section className="mb-6">
         <div className="mb-2 flex items-center justify-between">

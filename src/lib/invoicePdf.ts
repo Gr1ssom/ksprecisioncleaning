@@ -96,17 +96,21 @@ export const PAGE_H = 792;
  * Assemble a PDF from one content stream per page (F1 = Helvetica, F2 = Helvetica-Bold).
  * Content streams must be ASCII (use pdfText for strings). Returns the file's bytes.
  */
-export function buildPdf(pages: string[], title = ""): Uint8Array<ArrayBuffer> {
+export function buildPdf(pages: string[], title = "", opts: { serif?: boolean } = {}): Uint8Array<ArrayBuffer> {
   const objs: string[] = []; // objs[i] is object number i + 1
   const pageIds = pages.map((_, i) => 5 + i * 2);
+  // F3 = Times-Bold (the serif "KS" of the logo), only when asked for: it goes after the pages.
+  const serifId = 5 + pages.length * 2;
+  const fonts = `/F1 3 0 R /F2 4 0 R${opts.serif ? ` /F3 ${serifId} 0 R` : ""}`;
   objs.push("<< /Type /Catalog /Pages 2 0 R >>");
   objs.push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages.length} >>`);
   objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
   objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
   for (const [i, content] of pages.entries()) {
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageIds[i] + 1} 0 R >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << ${fonts} >> >> /Contents ${pageIds[i] + 1} 0 R >>`);
     objs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
   }
+  if (opts.serif) objs.push("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>");
   objs.push(`<< /Title ${pdfText(title)} /Producer (KS Precision Cleaning) >>`);
   const infoId = objs.length;
 

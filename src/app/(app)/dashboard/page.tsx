@@ -147,7 +147,8 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   const monthStart = today().slice(0, 8) + "01";
   const lastMonthStart = new Date(Date.parse(monthStart + "T00:00:00Z") - 86400_000).toISOString().slice(0, 8) + "01";
   const wk = weekOf();
-  const [r1, r2, r3, r4, r5, r6, r7, r8, r10, r11, r12, r13, r14, r9] = await Promise.all([
+  // Everything that doesn't depend on another answer loads at once (each query is a round trip).
+  const [r1, r2, r3, r4, r5, r6, r7, r8, r10, r11, r12, r13, r14, r9, rErrors, rAsks, rules, rate, laborMonth, laborLast] = await Promise.all([
     sb.from("Assignment").select("*, location:Location(name), user:User!Assignment_userId_fkey(name), serviceType:ServiceType(name)").eq("date", today()).neq("status", "CANCELLED").order("startTime"),
     sb.from("TimeEntry").select("*, user:User!TimeEntry_userId_fkey(name), assignment:Assignment(locationId, location:Location(name))").is("clockOut", null),
     sb.from("Checkin").select("*, user:User(name), location:Location(name), depot:SupplyDepot(name)").eq("withinFence", false).gte("at", todayUTC(-7).toISOString()).order("at", { ascending: false }).limit(40),
@@ -163,6 +164,13 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
     sb.from("Assignment").select("userId, locationId, serviceTypeId, date, startTime, endTime").gte("date", today()).lte("date", wk.sunday).eq("status", "SCHEDULED").not("userId", "is", null),
     // Owner only: profit by client needs pay rates.
     owner ? sb.from("Assignment").select("serviceTypeId, location:Location!inner(clientId, client:Client(name)), timeEntry:TimeEntry(clockIn, clockOut, user:User!TimeEntry_userId_fkey(hourlyRate))").eq("status", "COMPLETED").eq("noCharge", false).gte("date", monthStart) : null,
+    owner ? sb.from("AppError").select("id", { count: "exact", head: true }).gte("at", todayUTC(-7).toISOString()) : null,
+    sb.from("ClientRequest").select("clientId").eq("status", "NEW"),
+    getRules(),
+    rateBook(),
+    // Labour follows the owner's pay rules (paid time, overtime), this month against last month.
+    owner ? payrollFor(new Date(monthStart + "T06:00:00Z"), new Date(), false).then((rows) => rows.reduce((s, r) => s + r.gross, 0)) : 0,
+    owner ? payrollFor(new Date(lastMonthStart + "T06:00:00Z"), new Date(monthStart + "T06:00:00Z"), false).then((rows) => rows.reduce((s, r) => s + r.gross, 0)) : 0,
   ]);
   // Managers limited to some clients/locations see only those, including the money.
   const inLoc = (id: string | null | undefined) => !scope || (!!id && scope.locationIds.includes(id));
@@ -182,19 +190,21 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   const paid = invoices.filter((i) => i.status === "PAID");
   const paidMonth = paid.filter((i) => paidOn(i) >= monthStart).reduce((s, i) => s + Number(i.total), 0);
   const paidLast = paid.filter((i) => paidOn(i) >= lastMonthStart && paidOn(i) < monthStart).reduce((s, i) => s + Number(i.total), 0);
-  const errorsWeek = owner ? ((await sb.from("AppError").select("id", { count: "exact", head: true }).gte("at", todayUTC(-7).toISOString())).count ?? 0) : 0;
+  const errorsWeek = rErrors?.count ?? 0;
   const unbilled = (must(r8, "unbilled") as unknown as { locationId: string; serviceTypeId: string | null; location: { clientId: string | null } }[]).filter((a) => inLoc(a.locationId));
   const shiftsOpen = must(r10, "shifts") as (Shift & { user: Pick<Profile, "name"> })[];
   // New client requests from the portal (only clients this manager looks after).
-  const clientAsks = (must(await sb.from("ClientRequest").select("clientId").eq("status", "NEW"), "client requests") as { clientId: string }[]).filter((r) => inClient(r.clientId)).length;
+  const clientAsks = (must(rAsks, "client requests") as { clientId: string }[]).filter((r) => inClient(r.clientId)).length;
   const requests = (r11.count ?? 0) + (r12.count ?? 0) + clientAsks;
   const unapprovedAll = unapproved + (r13.count ?? 0);
   const ahead = (must(r14, "upcoming") as { userId: string; locationId: string; serviceTypeId: string | null; date: string; startTime: string; endTime: string | null }[]).filter((a) => inLoc(a.locationId));
   // Job length from history feeds the week's load (overtime warning and overbooked days).
-  const [ests, availRows, drafts] = await Promise.all([
+  const team = [...new Set([...shiftsOpen.map((s) => s.userId), ...ahead.map((a) => a.userId), ...onClock.map((e) => e.userId)])];
+  const [ests, availRows, drafts, worked] = await Promise.all([
     estimatesFor(ahead),
     ahead.length ? sb.from("Availability").select("userId, weekday, available, startTime, endTime").in("userId", [...new Set(ahead.map((a) => a.userId))]).then((r) => must(r, "availability") as (Availability & { userId: string })[]) : [],
     sb.from("PurchaseOrder").select("id, number, depot:SupplyDepot(name), lines:PurchaseOrderLine(id)").eq("status", "DRAFT").then((r) => (must(r, "orders") as unknown as { id: string; number: string; depot: { name: string }; lines: { id: string }[] }[]).filter((o) => o.lines.length)),
+    weekHours(team),
   ]);
   const hrs = (a: (typeof ahead)[number]) => loadHours(a, ests.get(estKey(a.locationId, a.serviceTypeId)) ?? null);
   const overDays = [...new Set(ahead.map((a) => `${a.userId}|${a.date}`))].flatMap((k) => {
@@ -202,9 +212,6 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
     const o = overbooked(ahead.filter((a) => a.userId === uid && a.date === date).reduce((t, a) => t + hrs(a), 0), availRows.find((x) => x.userId === uid && x.weekday === weekdayOf(date)));
     return o.over ? [{ uid, date, ...o }] : [];
   }).sort((x, y) => x.date.localeCompare(y.date));
-  const rules = await getRules();
-  const team = [...new Set([...shiftsOpen.map((s) => s.userId), ...ahead.map((a) => a.userId), ...onClock.map((e) => e.userId)])];
-  const worked = await weekHours(team);
   const names = Object.fromEntries([...shiftsOpen.map((s) => [s.userId, s.user.name]), ...onClock.map((e) => [e.userId, e.user.name])]);
   const nearOT = team.map((id) => ({ id, h: (worked[id] ?? 0) + ahead.filter((a) => a.userId === id).reduce((s, a) => s + hrs(a), 0) }))
     .filter((x) => x.h > rules.overtimeHours - 2);
@@ -214,12 +221,8 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   }
   const low = stock.filter((s) => s.quantity <= s.supply.reorderAt);
   const unassigned = jobs.filter((j) => !j.userId).length;
-  const rate = await rateBook();
   const unbilledAmt = unbilled.reduce((s, a) => s + (rate(a.location.clientId, a.serviceTypeId) ?? 0), 0);
   const unpriced = unbilled.filter((a) => rate(a.location.clientId, a.serviceTypeId) == null).length;
-  // Labour follows the owner's pay rules (paid time, overtime), this month against last month.
-  const laborMonth = owner ? (await payrollFor(new Date(monthStart + "T06:00:00Z"), new Date(), false)).reduce((s, r) => s + r.gross, 0) : 0;
-  const laborLast = owner ? (await payrollFor(new Date(lastMonthStart + "T06:00:00Z"), new Date(monthStart + "T06:00:00Z"), false)).reduce((s, r) => s + r.gross, 0) : 0;
   // Profit by client this month: what completed visits are worth, less the hours spent on them.
   type Visit = { serviceTypeId: string | null; location: { clientId: string | null; client: { name: string } | null }; timeEntry: { clockIn: string; clockOut: string | null; user: { hourlyRate: number } } | { clockIn: string; clockOut: string | null; user: { hourlyRate: number } }[] | null };
   const byClient = new Map<string, { name: string; visits: number; revenue: number; labor: number }>();

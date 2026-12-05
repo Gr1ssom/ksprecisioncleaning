@@ -28,6 +28,9 @@ export type Location = {
   accessNotes: string | null; active: boolean; clientId: string | null; createdAt: string;
   /** Job template (see src/lib/templates.ts); read with parseTemplate(). */
   jobTemplate: unknown;
+  /** The home's size (quote calculator). sqftMeasuredAt is set when it was measured with the laser. */
+  bedrooms?: number | null; fullBaths?: number | null; halfBaths?: number | null; sqft?: number | null;
+  sqftMeasuredAt?: string | null; sqftMeasuredById?: string | null;
 };
 export type SupplyDepot = { id: string; name: string; address: string; latitude: number | null; longitude: number | null; geofenceM: number };
 export type Sop = {
@@ -45,7 +48,7 @@ export type UserScope = { id: string; userId: string; clientId: string | null; l
 export type TaskAck = { id: string; userId: string; roomId: string; label: string; assignmentId: string | null; ackedAt: string };
 /** What someone acknowledged as new (SOPs and tasks) when they began a job. */
 export type JobBriefing = { id: string; assignmentId: string; userId: string; sopCount: number; taskCount: number; ackedAt: string };
-export type ServiceType = { id: string; name: string; sortOrder: number; active: boolean };
+export type ServiceType = { id: string; name: string; sortOrder: number; active: boolean; /** Quote calculator: time against a standard clean (1 = standard). */ quoteMultiplier?: number };
 export type ClientRate = { id: string; clientId: string; serviceTypeId: string; price: number };
 
 /** A task as stored: on a room (custom) or a room type (common). Empty serviceTypeIds = every visit. */
@@ -207,4 +210,19 @@ export type SafetySheet = {
   url: string | null; filePath: string | null; fileName: string | null;
   source: "AUTO" | "MANUAL"; status: "FOUND" | "SEARCHING" | "NOT_FOUND"; note: string | null;
   checkedAt: string | null; createdAt: string; updatedAt: string; archivedAt: string | null;
+};
+
+// ---------- Quote calculator ----------
+export type QuoteAddon = { id: string; name: string; price: number; minutes: number; active: boolean; sortOrder: number; createdAt: string };
+export type Quote = {
+  id: string; number: string; status: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED";
+  clientId: string | null; locationId: string | null; requestId: string | null;
+  prospectName: string | null; prospectEmail: string | null; prospectPhone: string | null; address: string | null;
+  serviceTypeId: string | null; frequency: string;
+  bedrooms: number; fullBaths: number; halfBaths: number; sqft: number; sqftMeasured: boolean;
+  inputs: { addonIds?: string[]; cleaners?: number; multiplier?: number; serviceName?: string; range?: { low: number; high: number } };
+  lines: { kind: string; description: string; amount: number }[];
+  perVisit: number; oneTime: number; minutes: number; note: string | null; validUntil: string | null; token: string;
+  createdById: string | null; createdAt: string; sentAt: string | null; answeredAt: string | null; answerNote: string | null;
+  source?: "STAFF" | "WEB";
 };
