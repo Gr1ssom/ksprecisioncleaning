@@ -4,7 +4,7 @@ import Link from "next/link";
 import {
   Check, ChevronLeft, ChevronRight, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Minus, Moon, Pill, Plus, Search, Sun, Trash2, X,
 } from "lucide-react";
-import { MEALS, addDay, daysBetween, fifths, medStreak, moonPhase, nextHalloween, upcoming, type Board } from "@/lib/myday";
+import { MEALS, addDay, daysBetween, fifths, lastDays, medStreak, moonPhase, nextHalloween, partOfDay, upcoming, type Board } from "@/lib/myday";
 import { saveBoard, findWeatherPlace } from "@/app/actions/myday";
 import type { Weather } from "@/lib/weather";
 
@@ -28,7 +28,9 @@ const clock = (t: string | null | undefined) => {
 const dayLabel = (d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric" }) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
 const newId = () => Math.random().toString(36).slice(2, 10);
 
-export function MyDay({ initial, today, jobs, work, owner, weather }: { initial: Board; today: string; jobs: DayJob[]; work: WorkSummary | null; owner: boolean; weather: Weather | null }) {
+export function MyDay({ initial, today, jobs, work, owner, weather, firstName, placeName }: {
+  initial: Board; today: string; jobs: DayJob[]; work: WorkSummary | null; owner: boolean; weather: Weather | null; firstName: string; placeName: string;
+}) {
   const [b, setB] = useState<Board>(initial);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | string>("idle");
   const first = useRef(true);
@@ -49,28 +51,35 @@ export function MyDay({ initial, today, jobs, work, owner, weather }: { initial:
   }, [b]);
 
   const set = (f: (x: Board) => Board) => setB((x) => f(structuredClone(x)));
+  const spooky = b.theme === "halloween";
 
   return (
-    <div className="space-y-5">
-      <TopStrip b={b} set={set} today={today} weather={weather} />
-      <div className="text-right text-xs text-slate-500" aria-live="polite">
-        {saving === "saving" ? "Saving…" : saving === "saved" ? "Saved" : saving === "idle" ? "" : <span className="rounded bg-red-50 px-2 py-1 text-red-800">{saving}</span>}
+    <div className={spooky ? "theme-halloween -mx-2 rounded-xl px-3 py-5 md:mx-0 md:px-6 md:py-6" : ""}>
+      <div className="@container space-y-5">
+        <Header set={set} today={today} firstName={firstName} spooky={spooky} />
+        <WeatherCard weather={weather} placeName={placeName} />
+        <CountdownTiles b={b} today={today} />
+        <div className="text-right text-xs text-slate-500" aria-live="polite">
+          {saving === "saving" ? "Saving…" : saving === "saved" ? "Saved" : saving === "idle" ? "" : <span className="rounded bg-red-50 px-2 py-1 text-red-800">{saving}</span>}
+        </div>
+        {work && <WorkCards w={work} owner={owner} goal={b.weekGoal} setGoal={(n) => set((x) => ({ ...x, weekGoal: n }))} />}
+        <div className="grid gap-5 @4xl:grid-cols-[2fr_3fr]">
+          <Todos b={b} set={set} today={today} />
+          <Calendar b={b} today={today} jobs={jobs} showMoney={!!work} />
+        </div>
+        <div className="grid gap-5 @xl:grid-cols-2 @5xl:grid-cols-4">
+          {b.showMeds && <Meds b={b} set={set} today={today} />}
+          <Food b={b} set={set} today={today} />
+          <Water b={b} set={set} today={today} />
+          <Countdowns b={b} set={set} today={today} />
+        </div>
+        <div className="grid gap-5 @xl:grid-cols-2">
+          <Goals b={b} set={set} today={today} />
+          <Notes b={b} set={set} />
+        </div>
+        <Journal b={b} set={set} today={today} />
+        <Settings b={b} set={set} placeName={placeName} />
       </div>
-      {work && <WorkCards w={work} owner={owner} goal={b.weekGoal} setGoal={(n) => set((x) => ({ ...x, weekGoal: n }))} />}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Todos b={b} set={set} today={today} />
-        <Calendar b={b} today={today} jobs={jobs} showMoney={!!work} />
-      </div>
-      <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-        {b.showMeds && <Meds b={b} set={set} today={today} />}
-        <Food b={b} set={set} today={today} />
-        <Water b={b} set={set} today={today} />
-        <Countdowns b={b} set={set} today={today} />
-        <Goals b={b} set={set} today={today} />
-        <Notes b={b} set={set} />
-      </div>
-      <Journal b={b} set={set} today={today} />
-      <Settings b={b} set={set} />
     </div>
   );
 }
@@ -80,13 +89,13 @@ type Part = { b: Board; set: (f: (x: Board) => Board) => void; today: string };
 function Card({ title, children, action, id }: { title: string; children: React.ReactNode; action?: React.ReactNode; id?: string }) {
   return (
     <section className="card min-w-0" id={id}>
-      <div className="mb-3 flex items-center gap-3"><h2 className="eyebrow">{title}</h2><span className="rule" />{action}</div>
+      <div className="mb-3 flex items-center gap-3"><h2 className="myday-title eyebrow">{title}</h2><span className="rule" />{action}</div>
       {children}
     </section>
   );
 }
 
-// ---------- Moon, weather and countdowns ----------
+// ---------- Header: greeting, clock, moon ----------
 function MoonIcon({ fraction, size = 44 }: { fraction: number; size?: number }) {
   const r = 20, c = 22;
   const rx = Math.abs(Math.cos(2 * Math.PI * fraction)) * r;
@@ -98,72 +107,123 @@ function MoonIcon({ fraction, size = 44 }: { fraction: number; size?: number }) 
     : `M${c},${c - r} A${r},${r} 0 0 0 ${c},${c + r} A${rx},${r} 0 0 ${gibbous ? 0 : 1} ${c},${c - r}Z`;
   return (
     <svg width={size} height={size} viewBox="0 0 44 44" aria-hidden className="shrink-0">
-      <circle cx={c} cy={c} r={r} className="fill-slate-200 stroke-slate-400" strokeWidth="1" />
-      <path d={d} className="fill-ink" />
+      <circle cx={c} cy={c} r={r} className="moon-dark fill-slate-200 stroke-slate-400" strokeWidth="1" />
+      <path d={d} className="moon-lit fill-ink" />
     </svg>
   );
 }
 
+/** The time in Chicago, ticking every 15 seconds (empty until the page is on the phone, to avoid a mismatch). */
+function useClock() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const t = setInterval(() => setNow(new Date()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+const chicagoHour = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(d));
+
+function Header({ set, today, firstName, spooky }: Omit<Part, "b"> & { firstName: string; spooky: boolean }) {
+  const now = useClock();
+  const moon = useMemo(() => moonPhase(new Date(today + "T12:00:00Z")), [today]);
+  const time = now ? new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }).format(now) : "";
+  const [hm, ampm] = time.split(" ");
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="myday-greeting font-serif text-3xl font-black tracking-tight text-slate-900 md:text-4xl">
+          Good {now ? partOfDay(chicagoHour(now)) : "day"}, <span className="myday-name">{firstName}</span>
+        </h1>
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
+          <span className="font-sans text-5xl font-extrabold tracking-tight text-slate-900 tabular-nums md:text-6xl">{hm || " "}<span className="ml-1 text-xl font-bold text-slate-500">{ampm}</span></span>
+          <span className="text-lg font-bold text-slate-800">{dayLabel(today, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <MoonIcon fraction={moon.fraction} size={72} />
+        <div>
+          <div className="myday-title font-serif text-lg font-bold text-slate-900">{moon.name}</div>
+          <div className="text-xs text-slate-500">{moon.lit}% lit · {moon.toFull === 0 ? "full tonight" : `full moon in ${moon.toFull} day${moon.toFull === 1 ? "" : "s"}`}</div>
+          <button type="button" className="mt-1 min-h-10 text-xs font-semibold text-slate-600 underline" onClick={() => set((x) => ({ ...x, theme: spooky ? "classic" : "halloween" }))}>
+            {spooky ? "Classic look" : "Halloween look"}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+// ---------- Weather: the whole day, hour by hour ----------
 function WeatherIcon({ code, day, className = "h-5 w-5" }: { code: number; day: boolean; className?: string }) {
   const I = code === 0 ? (day ? Sun : Moon) : code <= 2 ? (day ? CloudSun : Cloud) : code === 3 ? Cloud : code <= 48 ? CloudFog : code <= 57 ? CloudDrizzle : code <= 67 || (code >= 80 && code <= 82) ? CloudRain : code <= 77 || code === 85 || code === 86 ? CloudSnow : CloudLightning;
   return <I className={className} aria-hidden />;
 }
 const sky = (code: number) => (code === 0 ? "Clear" : code <= 2 ? "Partly cloudy" : code === 3 ? "Cloudy" : code <= 48 ? "Fog" : code <= 57 ? "Drizzle" : code <= 67 ? "Rain" : code <= 77 ? "Snow" : code <= 82 ? "Showers" : code <= 86 ? "Snow showers" : "Storms");
+const hourLabel = (t: string) => { const h = Number(t.slice(11, 13)); return `${((h + 11) % 12) + 1}${h < 12 ? "a" : "p"}`; };
 
-function TopStrip({ b, set, today, weather }: Part & { weather: Weather | null }) {
-  const moon = useMemo(() => moonPhase(new Date(today + "T12:00:00Z")), [today]);
-  const halloween = nextHalloween(today);
-  const cds = upcoming([...b.countdowns, ...(b.countdowns.some((c) => c.d === halloween) ? [] : [{ id: "halloween", n: "Halloween", d: halloween }])], today).slice(0, 4);
-  const now = weather?.hours[0];
+function WeatherCard({ weather, placeName }: { weather: Weather | null; placeName: string }) {
+  const now = useClock();
+  const nowKey = now ? new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(now).replace(", ", "T") + ":00" : "";
+  const strip = useRef<HTMLDivElement>(null);
+  // Bring the current hour into view on narrow screens.
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>("[data-now]");
+    if (el && strip.current) strip.current.scrollLeft = el.offsetLeft - strip.current.clientWidth / 2 + el.clientWidth / 2;
+  }, [nowKey]);
+  if (!weather || !weather.hours.length) {
+    return <section className="card text-sm text-slate-500">The weather for {placeName} isn&apos;t available right now.</section>;
+  }
+  const cur = weather.hours.find((h) => h.t === nowKey) ?? weather.hours[0];
   return (
-    <div className="grid gap-3 md:grid-cols-[auto_1fr]">
-      <div className="card flex items-center gap-3">
-        <MoonIcon fraction={moon.fraction} />
-        <div>
-          <div className="font-serif text-lg font-bold text-slate-900">{moon.name}</div>
-          <div className="text-xs text-slate-500">{moon.lit}% lit · {moon.toFull === 0 ? "full tonight" : `full in ${moon.toFull} day${moon.toFull === 1 ? "" : "s"}`}</div>
-        </div>
+    <section className="card min-w-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="font-bold text-slate-900">Today&apos;s weather</h2>
+        <span className="text-sm text-slate-600">{placeName} · High {weather.high}° · Low {weather.low}°{weather.sunset ? ` · Sunset ${clock(weather.sunset.slice(11, 16))}` : ""}</span>
       </div>
-      <div className="card min-w-0">
-        {weather && now ? (
-          <>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <WeatherIcon code={now.code} day={now.day} className="h-6 w-6 self-center text-slate-700" />
-              <span className="font-serif text-3xl font-black text-slate-900">{now.temp}°</span>
-              <span className="text-sm text-slate-600">{sky(now.code)} · feels {now.feels}° · H {weather.high}° L {weather.low}°</span>
-              {weather.sunset && <span className="text-xs text-slate-500">Sunset {clock(weather.sunset.slice(11, 16))}</span>}
-              <span className="ml-auto text-xs text-slate-500">{b.place?.name}</span>
-            </div>
-            <div className="-mx-1 mt-3 flex gap-1 overflow-x-auto pb-1">
-              {weather.hours.map((h) => (
-                <div key={h.t} className="flex min-w-14 flex-col items-center rounded-md px-1 py-1 text-xs text-slate-600">
-                  <span>{clock(h.t.slice(11, 16)).replace(":00", "")}</span>
-                  <WeatherIcon code={h.code} day={h.day} className="my-1 h-4 w-4" />
-                  <span className="font-semibold text-slate-900">{h.temp}°</span>
-                  <span className={h.pop >= 40 ? "font-semibold text-slate-900" : ""}>{h.pop}%</span>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : (
-          <PlaceForm b={b} set={set} today={today} />
-        )}
-        {cds.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3">
-            {cds.map((c) => (
-              <span key={c.id} className="badge bg-slate-100 text-slate-700">
-                {c.n}: {c.days === 0 ? "today" : `${c.days} day${c.days === 1 ? "" : "s"}`}
+      <div className="mt-1 text-xs text-slate-500">Now {cur.temp}°, feels {cur.feels}° · {sky(cur.code)} · wind {cur.wind} mph</div>
+      <div ref={strip} className="-mx-2 mt-3 flex overflow-x-auto px-2 pb-1">
+        {weather.hours.map((h) => {
+          const isNow = h.t === nowKey;
+          return (
+            <div key={h.t} data-now={isNow ? "" : undefined} aria-label={`${hourLabel(h.t)}: ${h.temp} degrees, ${h.pop}% rain`}
+              className={`flex min-w-[2.75rem] flex-1 flex-col items-center gap-1 rounded-md border py-2 text-xs ${isNow ? "weather-now border-ink bg-slate-100" : "border-transparent"} ${!isNow && nowKey && h.t < nowKey ? "opacity-60" : ""}`}>
+              <span className={isNow ? "font-bold text-slate-900" : "text-slate-500"}>{isNow ? "Now" : hourLabel(h.t)}</span>
+              <WeatherIcon code={h.code} day={h.day} className="h-5 w-5 text-slate-700" />
+              <span className="text-sm font-bold text-slate-900">{h.temp}°</span>
+              <span className="flex h-6 w-6 items-end overflow-hidden rounded-sm bg-slate-100" aria-hidden>
+                <span className="rain-bar block w-full bg-slate-500" style={{ height: `${Math.max(0, Math.min(100, h.pop))}%` }} />
               </span>
-            ))}
-          </div>
-        )}
+              <span className={h.pop >= 30 ? "font-semibold text-slate-900" : "text-slate-500"}>{h.pop}%</span>
+            </div>
+          );
+        })}
       </div>
+    </section>
+  );
+}
+
+// ---------- Countdown tiles ----------
+function CountdownTiles({ b, today }: { b: Board; today: string }) {
+  const halloween = nextHalloween(today);
+  const list = upcoming([{ id: "halloween", n: "Halloween", d: halloween }, ...b.countdowns.filter((c) => c.d !== halloween)], today);
+  // Halloween first (it's always on), then the person's own, nearest first.
+  const tiles = [list.find((c) => c.id === "halloween")!, ...list.filter((c) => c.id !== "halloween")].filter(Boolean).slice(0, 6);
+  return (
+    <div className="flex flex-wrap gap-3">
+      {tiles.map((c) => (
+        <div key={c.id} className={`countdown-tile card min-w-32 flex-1 px-4 py-3 sm:flex-none ${c.id === "halloween" ? "countdown-halloween" : ""}`}>
+          <div className="countdown-days font-serif text-3xl font-black text-slate-900">{c.days}</div>
+          <div className="text-xs text-slate-600">{c.days === 0 ? "today" : `day${c.days === 1 ? "" : "s"} ${c.id === "halloween" ? "until" : "to"} ${c.n}`}</div>
+        </div>
+      ))}
     </div>
   );
 }
 
-function PlaceForm({ b, set }: Part) {
-  const [q, setQ] = useState(b.place?.name ?? "");
+function PlaceForm({ set }: { set: Part["set"] }) {
+  const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   return (
@@ -172,13 +232,13 @@ function PlaceForm({ b, set }: Part) {
       setBusy(true); setErr(null);
       const r = await findWeatherPlace(q).catch(() => ({ error: "Couldn't look that up. Try again." }));
       setBusy(false);
-      if ("error" in r) setErr(r.error); else set((x) => ({ ...x, place: r.place }));
+      if ("error" in r) setErr(r.error); else { set((x) => ({ ...x, place: r.place })); setQ(""); }
     }}>
       <div className="min-w-48 flex-1">
-        <label className="label" htmlFor="md-place">Weather for</label>
-        <input id="md-place" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Town, state (Sullivan, MO)" />
+        <label className="label" htmlFor="md-place">Weather for another town</label>
+        <input id="md-place" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Town, state (Cuba, MO)" />
       </div>
-      <button className="btn-secondary" disabled={busy || !q.trim()}>{busy ? "Finding…" : "Show weather"}</button>
+      <button className="btn-secondary" disabled={busy || !q.trim()}>{busy ? "Finding…" : "Use"}</button>
       {err && <p className="w-full rounded bg-red-50 px-2 py-1 text-sm text-red-800">{err}</p>}
     </form>
   );
@@ -190,7 +250,7 @@ function WorkCards({ w, owner, goal, setGoal }: { w: WorkSummary; owner: boolean
   const pct = goal > 0 ? Math.min(100, Math.round((total / goal) * 100)) : 0;
   const [editing, setEditing] = useState(false);
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-4">
       <div className="card">
         <div className="eyebrow">This week</div>
         <div className="mt-1 font-serif text-2xl font-black text-slate-900">{usd(w.earned)}</div>
@@ -236,7 +296,7 @@ function WorkCards({ w, owner, goal, setGoal }: { w: WorkSummary; owner: boolean
         {w.leads.found > 0 && <div className="mt-1"><span className="badge bg-amber-100 text-amber-800">{w.leads.found} new found online</span></div>}
       </Link>
       {owner && w.pay && w.recent.length > 0 && (
-        <div className="card sm:col-span-2 lg:col-span-4">
+        <div className="card @lg:col-span-2 @4xl:col-span-4">
           <div className="eyebrow">Recent invoices</div>
           <RecentInvoices w={w} />
         </div>
@@ -309,7 +369,7 @@ function TodoRow({ t, today, set }: { t: Board["todos"][number]; today: string; 
 
 // ---------- Calendar (to-dos + jobs from the app) ----------
 function Calendar({ b, today, jobs, showMoney }: { b: Board; today: string; jobs: DayJob[]; showMoney: boolean }) {
-  const [view, setView] = useState<"month" | "week">("month");
+  const [view, setView] = useState<"day" | "week" | "month">("day");
   const [month, setMonth] = useState(today.slice(0, 7));
   const [sel, setSel] = useState(today);
   const byDay = useMemo(() => {
@@ -325,7 +385,7 @@ function Calendar({ b, today, jobs, showMoney }: { b: Board; today: string; jobs
   const weekStart = addDay(sel, -((new Date(sel + "T12:00:00Z").getUTCDay() + 6) % 7));
   const week = Array.from({ length: 7 }, (_, i) => addDay(weekStart, i));
   const shift = (n: number) => {
-    if (view === "week") { const d = addDay(sel, 7 * n); setSel(d); setMonth(d.slice(0, 7)); return; }
+    if (view !== "month") { const d = addDay(sel, (view === "week" ? 7 : 1) * n); setSel(d); setMonth(d.slice(0, 7)); return; }
     const [y, mo] = month.split("-").map(Number);
     const d = new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7);
     setMonth(d);
@@ -333,18 +393,18 @@ function Calendar({ b, today, jobs, showMoney }: { b: Board; today: string; jobs
   return (
     <Card title="Calendar" action={
       <div className="flex gap-1">
-        {(["month", "week"] as const).map((v) => <button key={v} type="button" onClick={() => setView(v)} className={`chip ${view === v ? "bg-ink text-paper" : "bg-slate-100 text-slate-700"}`}>{v === "month" ? "Month" : "Week"}</button>)}
+        {(["day", "week", "month"] as const).map((v) => <button key={v} type="button" onClick={() => setView(v)} className={`chip px-3 ${view === v ? "bg-ink text-paper" : "bg-slate-100 text-slate-700"}`}>{v === "day" ? "Day" : v === "week" ? "Week" : "Month"}</button>)}
       </div>
     }>
       <div className="mb-2 flex items-center gap-2">
         <button type="button" className="btn-secondary px-3" aria-label="Back" onClick={() => shift(-1)}><ChevronLeft className="h-4 w-4" /></button>
         <div className="flex-1 text-center font-serif text-lg font-bold text-slate-900">
-          {view === "month" ? new Date(first + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : `${dayLabel(week[0], { month: "short", day: "numeric" })} – ${dayLabel(week[6], { month: "short", day: "numeric" })}`}
+          {view === "day" ? dayLabel(sel) : view === "month" ? new Date(first + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) : `${dayLabel(week[0], { month: "short", day: "numeric" })} – ${dayLabel(week[6], { month: "short", day: "numeric" })}`}
         </div>
         <button type="button" className="btn-secondary px-3" aria-label="Next" onClick={() => shift(1)}><ChevronRight className="h-4 w-4" /></button>
         <button type="button" className="btn-secondary" onClick={() => { setSel(today); setMonth(today.slice(0, 7)); }}>Today</button>
       </div>
-      {view === "month" ? (
+      {view === "day" ? null : view === "month" ? (
         <div className="grid grid-cols-7 gap-px overflow-hidden rounded-md border border-slate-200 bg-slate-200 text-center">
           {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <div key={i} className="bg-surface py-1 text-[11px] font-semibold text-slate-500">{d}</div>)}
           {days.map((d) => {
@@ -405,27 +465,50 @@ function DayList({ d, x, today, showMoney }: { d: string; x?: { jobs: DayJob[]; 
 }
 
 // ---------- Meds, food, water ----------
+/** Two weeks of ticks: filled squares for days done (one row per entry). */
+function History({ rows, today, label }: { rows: { name: string; done: (d: string) => boolean }[]; today: string; label: string }) {
+  const days = lastDays(today, 14);
+  return (
+    <div className="mt-3" aria-label={label}>
+      {rows.map((r) => (
+        <div key={r.name} className="mb-1 grid grid-cols-[repeat(14,minmax(0,1fr))] gap-0.5" title={r.name}>
+          {days.map((d) => <span key={d} className={`h-2.5 rounded-sm ${r.done(d) ? "history-on bg-ink" : "bg-slate-200"} ${d === today ? "ring-1 ring-slate-500" : ""}`} title={`${r.name} ${dayLabel(d)}`} />)}
+        </div>
+      ))}
+      <p className="mt-1 text-xs text-slate-500">{label}</p>
+    </div>
+  );
+}
+
 function Meds({ b, set, today }: Part) {
   const m = b.meds[today] ?? {};
   const streak = medStreak(b.meds, today);
+  const now = useClock();
+  const late = (k: "am" | "pm") => !m[k] && !!now && nowTime() >= b.medT[k];
   const tick = (k: "am" | "pm") => set((x) => ({ ...x, meds: { ...x.meds, [today]: { ...x.meds[today], [k]: x.meds[today]?.[k] ? null : nowTime() } } }));
   return (
     <Card title="Meds" action={streak > 0 ? <span className="badge bg-slate-100 text-slate-700">{streak} day streak</span> : undefined}>
       <div className="grid grid-cols-2 gap-2">
         {(["am", "pm"] as const).map((k) => (
-          <button key={k} type="button" onClick={() => tick(k)} className={`flex min-h-16 flex-col items-center justify-center rounded-md border ${m[k] ? "border-ink bg-ink text-paper" : "border-slate-300 text-slate-800"}`}>
+          <button key={k} type="button" onClick={() => tick(k)} className={`flex min-h-16 flex-col items-center justify-center rounded-md border ${m[k] ? "border-ink bg-ink text-paper" : late(k) ? "due-late border-2 border-slate-900 text-slate-900" : "border-slate-300 text-slate-800"}`}>
             <span className="flex items-center gap-1 text-sm font-semibold"><Pill className="h-4 w-4" />{k === "am" ? "Morning" : "Evening"}</span>
-            <span className="text-xs opacity-80">{m[k] ? `Taken ${clock(m[k])}` : `Due ${clock(b.medT[k])}`}</span>
+            <span className="text-xs opacity-80">{m[k] ? `Taken ${clock(m[k])}` : late(k) ? `Due since ${clock(b.medT[k])}` : `Due at ${clock(b.medT[k])}`}</span>
           </button>
         ))}
       </div>
+      <History today={today} label="Last 14 days: top row morning, bottom row evening" rows={[
+        { name: "Morning", done: (d) => !!b.meds[d]?.am }, { name: "Evening", done: (d) => !!b.meds[d]?.pm },
+      ]} />
     </Card>
   );
 }
 function Food({ b, set, today }: Part) {
   const f = b.food[today] ?? {};
+  const ate = (d: string) => Object.values(b.food[d] ?? {}).some(Boolean);
+  const days = lastDays(today, 14).filter(ate).length;
   return (
-    <Card title="Food">
+    <Card title="Food check">
+      {!ate(today) && <div className="due-late mb-3 rounded-md border-2 border-slate-900 p-3"><div className="text-sm font-bold text-slate-900">Haven&apos;t eaten yet today</div><div className="text-xs text-slate-600">Tap a meal once you&apos;ve had something</div></div>}
       <div className="grid grid-cols-2 gap-2">
         {MEALS.map((m) => (
           <button key={m} type="button" onClick={() => set((x) => ({ ...x, food: { ...x.food, [today]: { ...x.food[today], [m]: x.food[today]?.[m] ? null : nowTime() } } }))}
@@ -435,6 +518,7 @@ function Food({ b, set, today }: Part) {
           </button>
         ))}
       </div>
+      <History today={today} label={`Ate at least once on ${days} of the last 14 days`} rows={[{ name: "Ate", done: ate }]} />
     </Card>
   );
 }
@@ -569,7 +653,7 @@ function Journal({ b, set, today }: Part) {
 }
 
 // ---------- Settings ----------
-function Settings({ b, set }: Omit<Part, "today">) {
+function Settings({ b, set, placeName }: Omit<Part, "today"> & { placeName: string }) {
   return (
     <details className="card">
       <summary className="eyebrow flex min-h-10 cursor-pointer items-center">My day settings</summary>
@@ -585,12 +669,18 @@ function Settings({ b, set }: Omit<Part, "today">) {
           <select id="md-cup" className="input" value={b.cup} onChange={(e) => { const v = Number(e.target.value); set((x) => ({ ...x, cup: v })); }}>
             {[20, 30, 40].map((c) => <option key={c} value={c}>{c} oz</option>)}
           </select></div>
-        {b.place && (
-          <div className="flex items-end gap-2 sm:col-span-2">
-            <span className="text-sm text-slate-700">Weather for {b.place.name}</span>
-            <button type="button" className="btn-secondary" onClick={() => set((x) => ({ ...x, place: null }))}>Change</button>
+        <div className="sm:col-span-2">
+          <span className="label">Look</span>
+          <div className="flex gap-2">
+            {(["classic", "halloween"] as const).map((t) => (
+              <button key={t} type="button" onClick={() => set((x) => ({ ...x, theme: t }))} className={`chip ${b.theme === t ? "bg-ink text-paper" : "bg-slate-100 text-slate-700"}`}>{t === "classic" ? "Classic" : "Halloween"}</button>
+            ))}
           </div>
-        )}
+        </div>
+        <div className="sm:col-span-2">
+          <span className="label">Weather for {placeName}</span>
+          {b.place ? <button type="button" className="btn-secondary" onClick={() => set((x) => ({ ...x, place: null }))}>Back to Sullivan, MO</button> : <PlaceForm set={set} />}
+        </div>
       </div>
       <p className="mt-3 text-xs text-slate-500">Only you can see your board. It saves as you go.</p>
     </details>

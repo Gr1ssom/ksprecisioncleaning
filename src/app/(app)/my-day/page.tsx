@@ -1,8 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { admin, must } from "@/lib/supabase/server";
-import { PageHeader } from "@/components/ui";
-import { APP_TZ, localDate } from "@/lib/format";
-import { addDay, cleanBoard } from "@/lib/myday";
+import { localDate } from "@/lib/format";
+import { HOME_PLACE, addDay, cleanBoard } from "@/lib/myday";
 import { getWeather } from "@/lib/weather";
 import { visibleClientIds, visibleLocationIds } from "@/lib/access";
 import { rateBook } from "@/lib/pricing";
@@ -43,7 +42,7 @@ export default async function MyDayPage() {
 
   const [rJobs, weather, rInv, rates, pay, rLeads, rFinds] = await Promise.all([
     jq,
-    board.place ? getWeather(board.place.lat, board.place.lng) : null,
+    getWeather((board.place ?? HOME_PLACE).lat, (board.place ?? HOME_PLACE).lng),
     lead ? sb.from("Invoice").select("id, number, status, total, dueDate, paidAt, clientId, client:Client(name)").in("status", ["SENT", "PAID"]).order("issueDate", { ascending: false }).limit(500) : null,
     lead ? rateBook() : null,
     owner ? payrollFor(wk.from, wk.to, false) : null,
@@ -86,13 +85,10 @@ export default async function MyDayPage() {
     };
   }
 
-  // The current hour in Chicago, to start the weather strip from now.
-  const hourNow = new Intl.DateTimeFormat("en-CA", { timeZone: APP_TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).format(new Date()).replace(", ", "T") + ":00";
+  // Today's weather from 4am through midnight (the strip marks the current hour itself).
+  const dayHours = weather?.hours.filter((h) => h.t >= `${today}T04:00` && h.t <= `${addDay(today, 1)}T00:00`) ?? [];
   return (
-    <>
-      <PageHeader title={`Hi, ${me.name.split(" ")[0]}`} subtitle={new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: APP_TZ })} />
-      <MyDay initial={board} today={today} jobs={jobs} work={work} owner={owner}
-        weather={weather ? { ...weather, hours: weather.hours.filter((h) => h.t >= hourNow).slice(0, 12) } : null} />
-    </>
+    <MyDay initial={board} today={today} jobs={jobs} work={work} owner={owner} firstName={me.name.split(" ")[0]}
+      placeName={(board.place ?? HOME_PLACE).name} weather={weather ? { ...weather, hours: dayHours } : null} />
   );
 }

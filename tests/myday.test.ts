@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanAreas, cleanBoard, cleanLink, cleanRadius, daysBetween, emptyBoard, fifths, medStreak, moonPhase, nextHalloween, parseScanReply, upcoming } from "../src/lib/myday";
+import { HOME_PLACE, lastDays, partOfDay, cleanAreas, cleanBoard, cleanLink, cleanRadius, daysBetween, emptyBoard, fifths, medStreak, moonPhase, nextHalloween, parseScanReply, upcoming } from "../src/lib/myday";
 
 describe("My day board", () => {
   it("cleans anything into a well-formed board", () => {
@@ -24,6 +24,20 @@ describe("My day board", () => {
     expect(b.weekGoal).toBe(0);
     expect("evil" in b).toBe(false);
     expect(cleanBoard({ place: { name: "x", lat: 200, lng: 0 } }).place).toBeNull();
+  });
+  it("keeps the look and defaults the weather to Sullivan", () => {
+    expect(cleanBoard({}).theme).toBe("classic");
+    expect(cleanBoard({ theme: "halloween" }).theme).toBe("halloween");
+    expect(cleanBoard({ theme: "neon" }).theme).toBe("classic");
+    expect(HOME_PLACE.name).toBe("Sullivan, MO");
+    expect(Math.abs(HOME_PLACE.lat - 38.21)).toBeLessThan(0.05);
+  });
+  it("lists the last two weeks and names the time of day", () => {
+    const d = lastDays("2026-12-05", 14);
+    expect(d).toHaveLength(14);
+    expect(d[0]).toBe("2026-11-22");
+    expect(d[13]).toBe("2026-12-05");
+    expect([partOfDay(6), partOfDay(12), partOfDay(16), partOfDay(17), partOfDay(23)]).toEqual(["morning", "afternoon", "afternoon", "evening", "evening"]);
   });
   it("counts days, countdowns and Halloween", () => {
     expect(daysBetween("2026-12-05", "2026-12-25")).toBe(20);
