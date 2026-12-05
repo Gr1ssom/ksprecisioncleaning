@@ -14,11 +14,11 @@ import { chromium, devices } from "playwright";
 const E = process.env;
 const B = E.E2E_BASE?.replace(/\/+$/, ""), PW = E.E2E_PASSWORD, SHARE = E.E2E_SHARE, BYPASS = E.E2E_BYPASS;
 if (!B || !PW) { console.error("Set E2E_BASE and E2E_PASSWORD"); process.exit(2); }
-const PAGES = ["/dashboard", "/checkin", "/checkin?mode=pickup", "/jobs", "/locations", "/sops", "/issues", "/time", "/account",
+const PAGES = ["/dashboard", "/my-day", "/leads", "/checkin", "/checkin?mode=pickup", "/jobs", "/locations", "/sops", "/issues", "/time", "/account",
   "/inventory", "/reports", "/clients", "/invoices", "/invoices/new", "/team", "/team/new", "/settings", "/jobs/new", "/payroll", "/activity",
   "/jobs/series", "/jobs/route", "/inventory/orders", "/requests", "/timeoff", "/notifications", "/team/training", "/reports/trends", "/reports/people",
   "/checkin?mode=dropoff", "/receipts", "/sds", "/expenses", "/payroll/rates", "/quotes", "/quotes/new", "/quotes/settings"];
-const MIN = { "/inventory": "MANAGER", "/reports": "MANAGER", "/clients": "MANAGER", "/invoices": "MANAGER", "/invoices/new": "MANAGER", "/team": "MANAGER", "/team/new": "MANAGER", "/settings": "MANAGER", "/jobs/new": "MANAGER", "/payroll": "OWNER", "/activity": "OWNER",
+const MIN = { "/leads": "MANAGER", "/inventory": "MANAGER", "/reports": "MANAGER", "/clients": "MANAGER", "/invoices": "MANAGER", "/invoices/new": "MANAGER", "/team": "MANAGER", "/team/new": "MANAGER", "/settings": "MANAGER", "/jobs/new": "MANAGER", "/payroll": "OWNER", "/activity": "OWNER",
   "/jobs/series": "MANAGER", "/inventory/orders": "MANAGER", "/requests": "MANAGER", "/team/training": "TRAINER", "/reports/trends": "OWNER", "/reports/people": "OWNER", "/expenses": "OWNER", "/payroll/rates": "OWNER", "/quotes": "MANAGER", "/quotes/new": "MANAGER", "/quotes/settings": "MANAGER" };
 const RANK = { STAFF: 1, TRAINER: 2, MANAGER: 3, OWNER: 4 };
 const LOGINS = [["STAFF", E.E2E_STAFF ?? "staff@ks.test"], ["TRAINER", E.E2E_TRAINER], ["MANAGER", E.E2E_MANAGER ?? "manager@ks.test"], ["OWNER", E.E2E_OWNER ?? "owner@ks.test"]].filter(([, email]) => email);

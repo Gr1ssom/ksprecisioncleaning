@@ -258,6 +258,25 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   (3 a day per email/phone, 60 a day in all) keep spam out. The owner turns it off in Quote prices
   (`publicEnabled`). Nothing binding is shown: a manager checks, edits and sends the quote.
 
+## My day and leads (v1.14)
+- **My day** (`/my-day`, everyone; a tab of Dashboard for managers): a personal board (to-dos, calendar,
+  meds, food, water, countdowns, journal with search, monthly goals, brain dump, weather, moon) in
+  `PersonalBoard` (one JSON document per person, `cleanBoard()` in `src/lib/myday.ts`, pure, tested). It is
+  private: `saveBoard` writes only the session's own row and nobody else (owner included) reads it, so it
+  has **no `app_change` trigger on purpose**. The calendar shows the person's jobs (managers: jobs in scope);
+  managers and the owner also see the week's money, invoices, leads and (owner) pay this week. Weather is
+  Open-Meteo (free, no key, `src/lib/weather.ts`).
+- **Leads** (`/leads`, managers, Clients section): `Lead` (NEW → CONTACTED → WALKTHROUGH → QUOTED → WON /
+  LOST, closed never deleted, audited) from a manager, a public quote (`/get-quote` adds one, source
+  WEB_QUOTE) or a post found online. "Make a quote" opens New quote with `?leadId`.
+- **Lead scan** (`src/lib/leadScan.ts`): once a Chicago day `/api/cron` runs `runLeadScan()` after its reply
+  (also "Scan now"): Claude with web search looks for PUBLIC posts (Facebook public posts/groups, Reddit,
+  Nextdoor, Craigslist, local boards) within the owner's range (`leadScan` setting: areas as ZIPs/towns,
+  `radius` miles, default 25 around 63080 Sullivan and 65453 Cuba). Results go into `LeadFind` (one row
+  per link, `parseScanReply()`/`cleanLink()`), managers are alerted, and they save or dismiss each. It
+  never logs in or scrapes; private Facebook groups can't be reached (add those leads by hand with the link).
+  Needs `ANTHROPIC_API_KEY`; without it the scan records a note and finds nothing. Never throws.
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call

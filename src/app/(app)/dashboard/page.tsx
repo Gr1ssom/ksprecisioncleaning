@@ -1,5 +1,5 @@
 import { Navigation, ShoppingCart } from "lucide-react";
-import { CalendarClock, Clock, MapPin, Megaphone, Package, TriangleAlert } from "lucide-react";
+import { CalendarClock, Clock, MapPin, Megaphone, Package, TriangleAlert, UserSearch } from "lucide-react";
 import { ShiftCard } from "@/components/ShiftCard";
 import { weekHours, weekOf } from "@/lib/work";
 import { getRules } from "@/lib/settings";
@@ -38,7 +38,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <div className="mt-1 text-slate-700">{a.body}</div>
         </div>
       ))}
-      {isField(user.role) ? <StaffDash userId={user.id} role={user.role} /> : <ManagerDash owner={user.role === "OWNER"} scope={await scopeOf(user.id, user.role)} />}
+      {isField(user.role) ? <StaffDash userId={user.id} role={user.role} /> : (
+        <>
+          <ManagerDash owner={user.role === "OWNER"} scope={await scopeOf(user.id, user.role)} />
+          <LeadsWidget />
+        </>
+      )}
     </>
   );
 }
@@ -366,5 +371,47 @@ function AnnouncementForm() {
       <textarea name="body" className="input" rows={3} placeholder="Message for the team" />
       <button className="btn-primary">Post</button>
     </form>
+  );
+}
+
+/** Potential clients: follow-ups due and posts the daily scan found online (people asking for a cleaner). */
+async function LeadsWidget() {
+  const sb = admin();
+  const [rFinds, rDue, rOpen] = await Promise.all([
+    sb.from("LeadFind").select("id, url, title, site, area, kind, foundAt", { count: "exact" }).eq("status", "NEW").order("foundAt", { ascending: false }).limit(3),
+    sb.from("Lead").select("id, name, followUp").not("status", "in", "(WON,LOST)").lte("followUp", today()).order("followUp").limit(3),
+    sb.from("Lead").select("id", { count: "exact", head: true }).not("status", "in", "(WON,LOST)"),
+  ]);
+  const finds = must(rFinds, "posts found") as { id: string; url: string; title: string; site: string | null; area: string | null; kind: string; foundAt: string }[];
+  const due = must(rDue, "leads due") as { id: string; name: string; followUp: string }[];
+  const found = rFinds.count ?? 0, open = rOpen.count ?? 0;
+  return (
+    <section className="card mt-5">
+      <div className="mb-3 flex items-center gap-3">
+        <h2 className="eyebrow"><UserSearch className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Potential leads</h2><span className="rule" />
+        <Link href="/leads" className="text-sm font-semibold text-slate-700 underline">All leads</Link>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        <Stat label="Found online" value={found} hint="new to look at" tone={found ? "amber" : "slate"} href="/leads#found" />
+        <Stat label="Follow up" value={due.length} hint="due today or late" tone={due.length ? "red" : "slate"} href="/leads" />
+        <Stat label="Open leads" value={open} href="/leads" />
+      </div>
+      {(finds.length > 0 || due.length > 0) && (
+        <ul className="mt-3 divide-y divide-slate-200 text-sm">
+          {due.map((l) => (
+            <li key={l.id}><Link href={`/leads#lead-${l.id}`} className="flex min-h-11 items-center gap-2 hover:underline">
+              <span className="badge bg-red-100 text-red-700">follow up</span><span className="min-w-0 flex-1 truncate text-slate-900">{l.name}</span>
+            </Link></li>
+          ))}
+          {finds.map((f) => (
+            <li key={f.id}><Link href="/leads#found" className="flex min-h-11 items-center gap-2 hover:underline">
+              <span className={`badge ${f.kind === "COMMERCIAL" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-700"}`}>{f.kind === "COMMERCIAL" ? "commercial" : "residential"}</span>
+              <span className="min-w-0 flex-1 truncate text-slate-900">{f.title}</span>
+              <span className="hidden text-xs text-slate-500 sm:inline">{[f.site, f.area].filter(Boolean).join(" · ")}</span>
+            </Link></li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
