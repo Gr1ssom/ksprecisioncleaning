@@ -214,24 +214,49 @@ export async function skipVisit(jobId: string, skip: boolean) {
  */
 export async function rescheduleJob(jobId: string, form: FormData) {
   const me = await requireUser("MANAGER");
-  const sb = admin();
   const to = `/jobs/${jobId}`;
-  const j = must(await sb.from("Assignment").select("id, userId, date, startTime, endTime, status, locationId, seriesId, location:Location(name)").eq("id", jobId).single(), "work order") as unknown as
-    { id: string; userId: string | null; date: string; startTime: string; endTime: string | null; status: string; locationId: string; seriesId: string | null; location: { name: string } };
-  if (!(await locationManageable(me, j.locationId))) return back(to, "That work order is outside the clients and locations you manage.");
-  const { count } = await sb.from("Checkin").select("id", { count: "exact", head: true }).eq("assignmentId", jobId);
-  const date = s(form, "date") ?? "", startTime = s(form, "startTime") ?? j.startTime;
-  const endTime = form.has("endTime") ? s(form, "endTime") : movedEnd(j.startTime, j.endTime, startTime);
-  const problem = rescheduleProblem({ status: j.status, date: j.date, startTime: j.startTime, started: (count ?? 0) > 0 }, { date, startTime, endTime }, today());
-  if (problem) return back(to, problem);
-  const next = { date, startTime, endTime };
+  const startTime = s(form, "startTime");
+  const r = await moveWorkOrder(me, jobId, { date: s(form, "date") ?? "", startTime, endTime: form.has("endTime") ? s(form, "endTime") : undefined, reason: s(form, "reason") });
+  if ("error" in r) return back(to, r.error);
+  back(`${to}?moved=1`);
+}
+
+/**
+ * Drag a work order to another day on the schedule (or tap Move, then the day): same time, same person.
+ * Returns where it was, so the schedule can offer Undo. Never redirects.
+ */
+export async function moveToDay(jobId: string, date: string): Promise<{ ok: true; from: string; label: string } | { error: string }> {
+  const me = await requireUser("MANAGER");
+  const r = await moveWorkOrder(me, jobId, { date: String(date ?? ""), startTime: null, endTime: undefined, reason: null });
+  if ("error" in r) return r;
+  revalidatePath("/", "layout");
+  return r;
+}
+
+/** The one place a work order is moved: checks, saves, audits and tells the cleaner. */
+async function moveWorkOrder(me: Profile, jobId: string, want: { date: string; startTime: string | null; endTime: string | null | undefined; reason: string | null }):
+  Promise<{ ok: true; from: string; label: string } | { error: string }> {
+  const sb = admin();
+  const [jr, cr] = await Promise.all([
+    sb.from("Assignment").select("id, userId, date, startTime, endTime, status, locationId, seriesId, location:Location(name)").eq("id", jobId).maybeSingle(),
+    sb.from("Checkin").select("id", { count: "exact", head: true }).eq("assignmentId", jobId),
+  ]);
+  const j = must(jr, "work order") as unknown as
+    { id: string; userId: string | null; date: string; startTime: string; endTime: string | null; status: string; locationId: string; seriesId: string | null; location: { name: string } } | null;
+  if (!j) return { error: "That work order doesn't exist any more. Refresh the page." };
+  if (!(await locationManageable(me, j.locationId))) return { error: "That work order is outside the clients and locations you manage." };
+  const startTime = want.startTime ?? j.startTime;
+  const endTime = want.endTime !== undefined ? want.endTime : movedEnd(j.startTime, j.endTime, startTime);
+  const problem = rescheduleProblem({ status: j.status, date: j.date, startTime: j.startTime, started: (cr.count ?? 0) > 0 }, { date: want.date, startTime, endTime }, today());
+  if (problem) return { error: problem };
+  const next = { date: want.date, startTime, endTime };
   must(await sb.from("Assignment").update({ ...next, ...(j.seriesId ? { detached: true } : {}) }).eq("id", jobId), "reschedule work order");
-  const was = `${fmtDate(j.date)} at ${j.startTime}`, now = `${fmtDate(date)} at ${startTime}`;
-  const why = s(form, "reason")?.slice(0, 200) ?? null;
+  const was = `${fmtDate(j.date)} at ${j.startTime}`, now = `${fmtDate(want.date)} at ${startTime}`;
+  const why = want.reason?.slice(0, 200) ?? null;
   await audit(me, "job.reschedule", "Assignment", jobId, `Work order at ${j.location.name} moved from ${was} to ${now}${why ? ` (${why})` : ""}`,
     diff({ date: j.date, startTime: j.startTime, endTime: j.endTime }, next));
-  await notify([j.userId], { kind: "job", title: `Work order moved: ${j.location.name}`, body: `Now ${now} (was ${was}).${why ? ` ${why}` : ""}`, url: to, dedupe: `move:${jobId}:${date}:${startTime}` });
-  back(`${to}?moved=1`);
+  await notify([j.userId], { kind: "job", title: `Work order moved: ${j.location.name}`, body: `Now ${now} (was ${was}).${why ? ` ${why}` : ""}`, url: `/jobs/${jobId}` });
+  return { ok: true, from: j.date, label: `${j.location.name} moved to ${fmtDate(want.date)}` };
 }
 
 /** Give a job to someone (from the suggestions on a job). */

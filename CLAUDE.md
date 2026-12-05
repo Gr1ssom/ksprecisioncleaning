@@ -291,7 +291,9 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   next day / 1 or 2 weeks later in one tap, or any date and time) through `rescheduleJob` (`src/app/actions/plan.ts`):
   same person, same length unless an end is given (`movedEnd()`), rules in `src/lib/reschedule.ts` (pure, tested),
   a series visit becomes `detached`, the cleaner is told, audited as `job.reschedule`. Reminders are keyed on the
-  work order's date and time, so a moved one is reminded again.
+  work order's date and time, so a moved one is reminded again. On the week schedule managers drag a card to
+  another day, or tap its Move button and then "Move here" (phones); `MoveBoard` calls `moveToDay` (same time,
+  same cleaner) and offers Undo. Both paths share `moveWorkOrder()` in `plan.ts`.
 
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)

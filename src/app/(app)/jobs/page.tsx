@@ -10,7 +10,8 @@ import { isLead } from "@/lib/session";
 import { estimatesFor, estKey } from "@/lib/estimates";
 import { expectedEnd, loadHours, overbooked } from "@/lib/estimate";
 import { weekdayOf, type Availability } from "@/lib/worktime";
-import { Navigation, TriangleAlert } from "lucide-react";
+import { Move, Navigation, TriangleAlert } from "lucide-react";
+import { MoveBoard } from "./MoveBoard";
 
 export const dynamic = "force-dynamic";
 
@@ -71,17 +72,22 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
           </div>
         )}
       </div>
+      {lead && <p className="mb-2 hidden text-xs text-slate-500 md:block">Drag a work order to another day to move it (same time, same cleaner), or use its Move button.</p>}
+      <MoveBoard>
       <div className="grid gap-3 md:grid-cols-7">
         {days.map((d) => {
           const dayJobs = jobs.filter((j) => isoDay(j.date) === isoDay(d));
           const isToday = isoDay(d) === isoDay(t);
           return (
-            <div key={d.toISOString()} className={`rounded-xl border p-2 ${isToday ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-surface"}`}>
+            <div key={d.toISOString()} data-drop-date={lead && isoDay(d) >= isoDay(t) ? isoDay(d) : undefined} className={`rounded-xl border p-2 ${isToday ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-surface"}`}>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-600">
                 {d.toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" })}
                 {lead && <Link href={`/jobs/new?date=${isoDay(d)}`} className="-m-2 flex h-10 w-10 items-center justify-center text-brand-600" title="Add work order" aria-label="Add work order"><Plus className="h-3.5 w-3.5" /></Link>}
               </div>
               <div className="space-y-1.5">
+                {lead && isoDay(d) >= isoDay(t) && (
+                  <button type="button" data-drop-here={isoDay(d)} className="min-h-11 w-full items-center justify-center rounded-lg border-2 border-dashed border-ink text-xs font-semibold text-slate-900">Move here</button>
+                )}
                 {overOn(isoDay(d)).map((o) => {
                   const text = <><TriangleAlert className="mr-0.5 inline h-3 w-3 align-[-1px]" />{o.uid === user.id ? "You're" : `${nameOf(o.uid).split(" ")[0]} is`} overbooked: {o.hours} of {o.limit} h</>;
                   const cls = "flex min-h-10 items-center rounded-lg bg-amber-50 px-1.5 py-1 text-[11px] font-medium text-amber-800";
@@ -92,9 +98,12 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
                 })}
                 {dayJobs.map((j) => {
                   const tk = j.tasks ?? [];
+                  // Managers can move a work order that hasn't started (the server also checks for check-ins).
+                  const movable = lead && j.status === "SCHEDULED" && isoDay(j.date) >= isoDay(t);
                   return (
-                    <Link key={j.id} href={`/jobs/${j.id}`} className={`block rounded-lg border p-2 text-xs hover:border-brand-500 ${j.userId ? "border-slate-200 bg-surface" : "border-dashed border-amber-400 bg-surface"}`}>
-                      <div className="font-semibold text-slate-900">{j.startTime}{j.status !== "CANCELLED" && `–${expectedEnd(j, estOf(j))}`} · {j.location.name}</div>
+                    <div key={j.id} className="relative" {...(movable ? { "data-move-id": j.id, "data-move-date": isoDay(j.date), draggable: true } : {})}>
+                    <Link href={`/jobs/${j.id}`} draggable={false} className={`block rounded-lg border p-2 text-xs hover:border-brand-500 ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${j.userId ? "border-slate-200 bg-surface" : "border-dashed border-amber-400 bg-surface"}`}>
+                      <div className={`font-semibold text-slate-900 ${movable ? "pr-7" : ""}`}>{j.startTime}{j.status !== "CANCELLED" && `–${expectedEnd(j, estOf(j))}`} · {j.location.name}</div>
                       {j.serviceType && <div className="text-[11px] font-medium text-brand-600">{j.serviceType.name}</div>}
                       <div className="mt-0.5 flex items-center justify-between gap-1 text-slate-500">
                         <span className="truncate">{j.user?.name ?? "Open shift"}</span>
@@ -102,6 +111,12 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
                       </div>
                       {tk.length > 0 && <div className="mt-1 h-1 rounded bg-slate-200"><div className="h-1 rounded bg-emerald-500" style={{ width: `${(tk.filter((x) => x.done).length / tk.length) * 100}%` }} /></div>}
                     </Link>
+                    {movable && (
+                      <button type="button" data-move-btn={j.id} className="absolute right-0 top-0 flex h-11 w-10 items-center justify-center rounded-lg text-slate-500 hover:text-slate-900" aria-label={`Move ${j.location.name} to another day`} title="Move to another day">
+                        <Move className="h-4 w-4" />
+                      </button>
+                    )}
+                    </div>
                   );
                 })}
                 {dayJobs.length === 0 && <div className="py-2 text-center text-[11px] text-slate-400">—</div>}
@@ -115,6 +130,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
           );
         })}
       </div>
+      </MoveBoard>
       {jobs.length === 0 && <div className="mt-4"><Empty>No work orders this week.</Empty></div>}
     </>
   );
