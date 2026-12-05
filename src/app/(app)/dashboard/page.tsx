@@ -93,16 +93,16 @@ async function StaffDash({ userId, role }: { userId: string; role: Role }) {
         </section>
       )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        <Stat label="Jobs today" value={jobs.length} />
+        <Stat label="Work orders today" value={jobs.length} />
         <Stat label="Hours this week" value={hoursThisWeek.toFixed(1)} href="/time" />
-        <Stat label="Next 7 days" value={upcoming.length} hint="scheduled jobs" />
+        <Stat label="Next 7 days" value={upcoming.length} hint="scheduled work orders" />
       </div>
       <section>
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="h2">Today</h2>
           {jobs.length > 0 && <Link href="/jobs/route" className="btn-secondary"><Navigation className="h-4 w-4" />Route for the day</Link>}
         </div>
-        {jobs.length ? <JobList jobs={jobs} /> : <Empty>No jobs today. Enjoy the day off!</Empty>}
+        {jobs.length ? <JobList jobs={jobs} /> : <Empty>No work orders today. Enjoy the day off!</Empty>}
       </section>
       {upcoming.length > 0 && (
         <section>
@@ -245,7 +245,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Jobs today" value={jobs.length} hint={unassigned ? `${unassigned} unassigned` : "all covered"} tone={unassigned ? "amber" : "slate"} href="/jobs" />
+        <Stat label="Work orders today" value={jobs.length} hint={unassigned ? `${unassigned} unassigned` : "all covered"} tone={unassigned ? "amber" : "slate"} href="/jobs" />
         <Stat label="On the clock" value={shiftsOpen.length} hint={`${onClock.length} on site now`} tone="green" href="/time" />
         <Stat label="Open issues" value={issues} tone={issues ? "amber" : "slate"} href="/issues" />
         <Stat label="Low stock" value={low.length} tone={low.length ? "red" : "slate"} href="/inventory" />
@@ -270,7 +270,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
       ))}
       {overDays.length > 0 && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Overbooked this week (estimated job hours over what they&apos;re available for):{" "}
+          <TriangleAlert className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Overbooked this week (estimated work order hours over what they&apos;re available for):{" "}
           {overDays.map((x, i) => (
             <span key={`${x.uid}${x.date}`}>{i > 0 && " "}<Link className="inline-flex min-h-10 items-center underline underline-offset-2" href={`/jobs/route?who=${x.uid}&date=${x.date}`}>{(names[x.uid] ?? "Someone").split(" ")[0]} {new Date(x.date + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} {x.hours} of {x.limit} h</Link></span>
           ))}
@@ -285,7 +285,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <section>
-          <div className="mb-2 flex items-center justify-between"><h2 className="h2">Today&apos;s board</h2><Link href="/jobs/new" className="btn-primary">New job</Link></div>
+          <div className="mb-2 flex items-center justify-between"><h2 className="h2">Today&apos;s board</h2><Link href="/jobs/new" className="btn-primary">New work order</Link></div>
           {jobs.length ? <JobList jobs={jobs} showUser /> : <Empty>Nothing scheduled today.</Empty>}
         </section>
         <section className="space-y-5">
@@ -295,7 +295,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
               <div className="card mb-2 divide-y divide-slate-100 p-0">
                 {shiftsOpen.filter((s) => !onClock.some((e) => e.userId === s.userId)).map((s) => (
                   <div key={s.id} className="flex justify-between p-3 text-sm">
-                    <span><span className="font-medium">{s.user.name}</span> · between jobs</span>
+                    <span><span className="font-medium">{s.user.name}</span> · between work orders</span>
                     <span className="text-slate-500">since {fmtTime(s.clockIn)}</span>
                   </div>
                 ))}
@@ -310,7 +310,7 @@ async function ManagerDash({ owner, scope }: { owner: boolean; scope: Scope }) {
                   </Link>
                 ))}
               </div>
-            ) : <Empty>Nobody is checked in at a job right now.</Empty>}
+            ) : <Empty>Nobody is checked in at a work order right now.</Empty>}
           </div>
           <div>
             <h2 className="h2 mb-2">Check-ins off site (7 days)</h2>

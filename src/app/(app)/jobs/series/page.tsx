@@ -24,9 +24,9 @@ export default async function SeriesList() {
   const nextOf = (id: string) => next.find((n) => n.seriesId === id)?.date;
   return (
     <>
-      <PageHeader title="Repeating jobs" subtitle="Edit a series once to change every future visit." action={<Link href="/jobs/new?repeat=w1" className="btn-primary">New repeating job</Link>} />
+      <PageHeader title="Repeating work orders" subtitle="Edit a series once to change every future visit." action={<Link href="/jobs/new?repeat=w1" className="btn-primary">New repeating work order</Link>} />
       {rows.length === 0 ? (
-        <Empty>No repeating jobs yet. On a new job pick how often it repeats, or open a job and choose &quot;Make repeating&quot;.</Empty>
+        <Empty>No repeating work orders yet. On a new work order pick how often it repeats, or open a work order and choose &quot;Make repeating&quot;.</Empty>
       ) : (
         <div className="space-y-2">
           {rows.map((r) => (

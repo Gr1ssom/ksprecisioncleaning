@@ -424,7 +424,7 @@ export function LayoutEditor({ locationId, layout, roomTypes, commonTasks, servi
               <li>Upload a photo or sketch of the floor plan, or draw on the grid.</li>
               <li>Draw each room with <b>Rectangle</b> or <b>Trace</b>. Corners snap to rooms you&apos;ve drawn, so shared walls line up.</li>
               <li>Pick the room type to bring in its common tasks, then tap any other common task to add it, or type one only that room needs.</li>
-              <li>Put rooms in cleaning order below. Staff follow that route on the job.</li>
+              <li>Put rooms in cleaning order below. Staff follow that route on the work order.</li>
             </ol>
           </div>
         )}

@@ -106,7 +106,7 @@ export default async function Employee({ params, searchParams }: { params: Promi
           {owner && !isSelf && <section id="notes" className="card scroll-mt-20"><Notes userId={emp.id} notes={notes} names={names} /></section>}
           <section className="card">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="h2">Recent jobs</h2>
+              <h2 className="h2">Recent work orders</h2>
               {me.role === "OWNER" && <Link href="/reports/people" className="text-sm text-slate-600 underline underline-offset-2">Pay and performance</Link>}
             </div>
             {jobs.length ? (
@@ -115,7 +115,7 @@ export default async function Employee({ params, searchParams }: { params: Promi
                   <li key={j.id}><Link href={`/jobs/${j.id}`} className="flex min-h-11 items-center justify-between gap-2"><span>{fmtDate(j.date)} · {j.location.name}</span><Badge value={j.status} /></Link></li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-slate-500">No jobs in the last two weeks.</p>}
+            ) : <p className="text-sm text-slate-500">No work orders in the last two weeks.</p>}
           </section>
         </div>
       </div>

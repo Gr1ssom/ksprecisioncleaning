@@ -287,6 +287,12 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   with a quick "How often / Starting" form (`changeFrequency`: only the rule and start change, then
   `replanSeries()`), or a short form to start one (`saveSeries` with `returnTo`). Same rules and audit as Jobs → Series.
 
+- **Reschedule:** a work order that hasn't started (SCHEDULED, no check-in) moves from its page ("Reschedule":
+  next day / 1 or 2 weeks later in one tap, or any date and time) through `rescheduleJob` (`src/app/actions/plan.ts`):
+  same person, same length unless an end is given (`movedEnd()`), rules in `src/lib/reschedule.ts` (pure, tested),
+  a series visit becomes `detached`, the cleaner is told, audited as `job.reschedule`. Reminders are keyed on the
+  work order's date and time, so a moved one is reminded again.
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call
@@ -468,6 +474,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
 - Pages start with `PageHeader` (`src/components/ui.tsx`).
 
 ## Wording
+- Each visit at a client's place (an `Assignment`) is a **work order** on screen ("New work order", "Work
+  orders" in the nav, "Orders" on the phone tab bar). Code, tables and URLs keep `job`/`Assignment`/`/jobs`.
 - Sentence case for titles and buttons. One word per action where it reads naturally ("Save",
   "Add", "Approve"). Errors say what failed and what to do next.
 

@@ -75,7 +75,7 @@ export default async function Trends({ searchParams }: { searchParams: Promise<{
       </details>
 
       <h2 className="h2 mb-1 mt-8">Margin per client</h2>
-      <p className="muted mb-2">Completed visits at each client&apos;s prices (re-cleans earn nothing), less job time × pay rate and supplies picked up for those visits. Drive time between jobs isn&apos;t split per client.</p>
+      <p className="muted mb-2">Completed visits at each client&apos;s prices (re-cleans earn nothing), less work order time × pay rate and supplies picked up for those visits. Drive time between work orders isn&apos;t split per client.</p>
       {clients.length > 0 && (
         <ChartArea page="trends" toggle={false} className="grid gap-4">
           <Chart id="trends-client-margin" title="Margin by client" format="money" styles={["hbar", "bar", "pie"]}

@@ -74,7 +74,7 @@ export type TrainingRule = "off" | "prefer" | "require";
 export const TRAINING_RULES: { value: TrainingRule; label: string; hint: string }[] = [
   { value: "off", label: "Off", hint: "Sign-offs are kept for the record only." },
   { value: "prefer", label: "Prefer", hint: "Suggestions put signed-off people first and flag the rest." },
-  { value: "require", label: "Require", hint: "Staff can't be given, or ask for, a job at a location they aren't signed off for." },
+  { value: "require", label: "Require", hint: "Staff can't be given, or ask for, a work order at a location they aren't signed off for." },
 ];
 export const asTrainingRule = (v: unknown): TrainingRule => (v === "off" || v === "require" ? v : "prefer");
 

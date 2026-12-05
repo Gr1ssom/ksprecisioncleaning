@@ -40,7 +40,7 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<Q
   const pick = (userId: string) => "/jobs/new?" + new URLSearchParams(Object.entries({ ...sp, userId, error: undefined }).filter(([, v]) => v != null && v !== "") as [string, string][]).toString();
   return (
     <>
-      <PageHeader title="New job" />
+      <PageHeader title="New work order" />
       {sp.error && <div className="mb-4 max-w-2xl rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
       <JobForm key={JSON.stringify(sp)} locations={locs} staff={team} serviceTypes={services} defaults={sp} today={today()} templates={templates} />
       {suggested && (

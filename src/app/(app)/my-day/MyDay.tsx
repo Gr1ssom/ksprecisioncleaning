@@ -409,7 +409,7 @@ function Calendar({ b, today, jobs, showMoney }: { b: Board; today: string; jobs
             const x = byDay.get(d), n = (x?.jobs.length ?? 0), open = x?.todos.filter((t) => !t.d).length ?? 0;
             const inMonth = d.startsWith(month);
             return (
-              <button key={d} type="button" onClick={() => setSel(d)} aria-label={`${dayLabel(d)}: ${n} jobs, ${open} to-dos`}
+              <button key={d} type="button" onClick={() => setSel(d)} aria-label={`${dayLabel(d)}: ${n} work orders, ${open} to-dos`}
                 className={`flex min-h-12 flex-col items-center justify-start gap-0.5 bg-surface py-1 text-sm ${inMonth ? "text-slate-900" : "text-slate-400"} ${sel === d ? "ring-2 ring-inset ring-ink" : ""}`}>
                 <span className={`flex h-6 w-6 items-center justify-center rounded-full ${d === today ? "bg-ink font-bold text-paper" : ""}`}>{Number(d.slice(8))}</span>
                 <span className="flex gap-0.5">
@@ -428,7 +428,7 @@ function Calendar({ b, today, jobs, showMoney }: { b: Board; today: string; jobs
               <button key={d} type="button" onClick={() => setSel(d)} className={`flex min-h-16 flex-col items-center rounded-md border p-1 text-xs ${sel === d ? "border-ink" : "border-slate-200"}`}>
                 <span className="text-slate-500">{dayLabel(d, { weekday: "narrow" })}</span>
                 <span className={`flex h-6 w-6 items-center justify-center rounded-full text-sm ${d === today ? "bg-ink font-bold text-paper" : "text-slate-900"}`}>{Number(d.slice(8))}</span>
-                <span className="text-slate-600">{x?.jobs.length ? `${x.jobs.length} job${x.jobs.length === 1 ? "" : "s"}` : ""}</span>
+                <span className="text-slate-600">{x?.jobs.length ? `${x.jobs.length} work order${x.jobs.length === 1 ? "" : "s"}` : ""}</span>
               </button>
             );
           })}

@@ -52,7 +52,7 @@ export function rankPeople(job: Sched & { id?: string }, jobHrs: number, site: {
     }
     const others = p.otherJobs.filter((o) => o.id !== job.id && o.date === job.date);
     const clash = others.find((o) => { const s = jobSpan(o); return s.start < mine.end && mine.start < s.end; });
-    if (clash) { notes.push(`Another job at ${clash.startTime}`); blocked = true; score += 1000; }
+    if (clash) { notes.push(`Another work order at ${clash.startTime}`); blocked = true; score += 1000; }
     const projected = p.weekHours + jobHrs;
     if (projected > overtimeHours) { notes.push(`Overtime: about ${Math.round(projected)} h that week`); score += 100; }
     let miles: number | null = null;
@@ -62,8 +62,8 @@ export function rankPeople(job: Sched & { id?: string }, jobHrs: number, site: {
         if (miles == null || mi < miles) miles = mi;
       }
     }
-    if (!others.length && !blocked) notes.push("No other jobs that day");
-    else if (miles != null && !clash) notes.push(`${miles < 0.1 ? "Same site" : `${miles.toFixed(1)} mi`} from their other job that day`);
+    if (!others.length && !blocked) notes.push("No other work orders that day");
+    else if (miles != null && !clash) notes.push(`${miles < 0.1 ? "Same site" : `${miles.toFixed(1)} mi`} from their other work order that day`);
     // Lighter weeks first (2 points an hour), then shorter hops (1 point a mile, capped).
     score += p.weekHours * 2 + (miles == null ? 5 : Math.min(miles, 30));
     return { id: p.id, name: p.name, notes, blocked, weekHours: round1(p.weekHours), projected: round1(projected), miles: miles == null ? null : round1(miles), score };

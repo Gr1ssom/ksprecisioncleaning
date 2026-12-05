@@ -33,10 +33,10 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
   const pauses = s.pauses ?? [];
   return (
     <>
-      <Link href="/jobs/series" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-slate-500"><ArrowLeft className="h-4 w-4" />Repeating jobs</Link>
+      <Link href="/jobs/series" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-slate-500"><ArrowLeft className="h-4 w-4" />Repeating work orders</Link>
       <PageHeader title={s.location.name} subtitle={`${describeSeries(s)} at ${s.startTime}${describeEnd(s, fmtDate) ? ` · ${describeEnd(s, fmtDate)}` : ""}`}
         action={<span className={`badge ${s.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{s.active ? "active" : "stopped"}</span>} />
-      {sp.created && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{sp.created === "job" ? "The job now repeats and is the first visit of this series." : "Series created."} Visits for the next 8 weeks are on the schedule; more are added each day.</div>}
+      {sp.created && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{sp.created === "job" ? "The work order now repeats and is the first visit of this series." : "Series created."} Visits for the next 8 weeks are on the schedule; more are added each day.</div>}
       {sp.saved && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Saved. Every future visit that still follows the series now matches.</div>}
       {sp.error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
 

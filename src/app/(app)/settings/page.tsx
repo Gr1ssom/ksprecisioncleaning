@@ -66,7 +66,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <div>
               <label className="label" htmlFor="paidDriveTime">Drive time and supply runs</label>
               <select id="paidDriveTime" name="paidDriveTime" defaultValue={rules.paidDriveTime ? "yes" : "no"} className="input">
-                <option value="yes">Paid (whole day on the clock)</option><option value="no">Not paid (only time at jobs)</option>
+                <option value="yes">Paid (whole day on the clock)</option><option value="no">Not paid (only time at work orders)</option>
               </select>
             </div>
             <div>
@@ -179,7 +179,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
               <input type="hidden" name="id" value={t.id} />
               <input name="name" defaultValue={t.name} className="input min-w-40 flex-1" required />
               <select name="active" defaultValue={t.active ? "on" : "off"} className="input w-32"><option value="on">Offered</option><option value="off">Retired</option></select>
-              <span className="w-16 text-right text-xs text-slate-500">{jobs.filter((j) => j.serviceTypeId === t.id).length} jobs</span>
+              <span className="w-16 text-right text-xs text-slate-500">{jobs.filter((j) => j.serviceTypeId === t.id).length} work orders</span>
               <button className="btn-secondary">Save</button>
             </form>
           ))}

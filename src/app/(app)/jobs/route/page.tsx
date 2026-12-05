@@ -54,7 +54,7 @@ export default async function RoutePage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title={who === me.id ? "My day" : `${person.split(" ")[0]}'s day`} subtitle={`${fmtDate(date)} · ${stops.length} job${stops.length === 1 ? "" : "s"} · about ${fmtMinutes(Math.round(total * 60))} of work`} />
+      <PageHeader title={who === me.id ? "My day" : `${person.split(" ")[0]}'s day`} subtitle={`${fmtDate(date)} · ${stops.length} work order${stops.length === 1 ? "" : "s"} · about ${fmtMinutes(Math.round(total * 60))} of work`} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={q2({ date: addDays(date, -1) })} className="btn-secondary">← Day before</Link>
         <Link href={q2({ date: today() })} className="btn-secondary">Today</Link>
@@ -67,15 +67,15 @@ export default async function RoutePage({ searchParams }: { searchParams: Promis
       )}
       {load.over && (
         <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <TriangleAlert className="mr-1 inline h-4 w-4 align-[-3px]" />Overbooked: about {load.hours} h of jobs, {load.limit === 0 ? "on a day they don't work" : `${load.limit} h available${load.set ? "" : " (8 h unless they set their hours)"}`}.
+          <TriangleAlert className="mr-1 inline h-4 w-4 align-[-3px]" />Overbooked: about {load.hours} h of work orders, {load.limit === 0 ? "on a day they don't work" : `${load.limit} h available${load.set ? "" : " (8 h unless they set their hours)"}`}.
         </div>
       )}
-      {stops.length === 0 ? <Empty>No jobs this day.</Empty> : (
+      {stops.length === 0 ? <Empty>No work orders this day.</Empty> : (
         <>
           {link && (
             <a href={link} target="_blank" rel="noreferrer" className="btn-primary mb-1 w-full sm:w-auto"><Navigation className="h-4 w-4" />Directions for the day</a>
           )}
-          <p className="muted mb-3">Opens Google Maps from where you are, through {left.length && left.length < stops.length ? "the jobs still to do" : "each job"} in order.{(left.length || stops.length) > MAX_ROUTE_STOPS ? ` Only the first ${MAX_ROUTE_STOPS} stops fit in one link.` : ""}</p>
+          <p className="muted mb-3">Opens Google Maps from where you are, through {left.length && left.length < stops.length ? "the work orders still to do" : "each work order"} in order.{(left.length || stops.length) > MAX_ROUTE_STOPS ? ` Only the first ${MAX_ROUTE_STOPS} stops fit in one link.` : ""}</p>
           <ol className="space-y-2">
             {stops.map((s, i) => {
               const e = est(s);

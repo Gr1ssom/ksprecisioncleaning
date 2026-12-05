@@ -29,6 +29,6 @@ export async function removePush(endpoint: string) {
 
 export async function testPush() {
   const me = await requireUser();
-  await notify([me.id], { kind: "test", title: "Notifications are on", body: "You'll get job and shift alerts on this phone.", url: "/notifications" });
+  await notify([me.id], { kind: "test", title: "Notifications are on", body: "You'll get work order and shift alerts on this phone.", url: "/notifications" });
   revalidatePath("/", "layout");
 }

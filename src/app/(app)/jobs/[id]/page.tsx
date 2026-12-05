@@ -38,10 +38,12 @@ import { assignJob, skipVisit } from "@/app/actions/plan";
 import { money } from "@/lib/format";
 import { Repeat } from "lucide-react";
 import { SuggestionList } from "../Suggestions";
+import { Reschedule } from "./Reschedule";
+import { CalendarClock } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; error?: string; created?: string; inspected?: string }> }) {
+export default async function JobPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; error?: string; created?: string; inspected?: string; moved?: string; reschedule?: string }> }) {
   const user = await requireUser();
   const { id } = await params;
   const sp = await searchParams;
@@ -132,13 +134,14 @@ export default async function JobPage({ params, searchParams }: { params: Promis
     if (n.assignmentId === a.id || list.filter((x) => !x.thisVisit).length < 5) list.push({ id: n.id, body: n.body, who: n.user?.name ?? "", at: fmtDateTime(n.createdAt), thisVisit: n.assignmentId === a.id });
   }
   const tasks = a.tasks ?? [];
+  const mayMove = mgr && mayWork && a.status === "SCHEDULED" && a.checkins.length === 0;
 
   return (
     <>
       <PageHeader
         title={a.location.name}
         subtitle={`${a.serviceType?.name ?? "Clean"} · ${fmtDate(a.date)} · ${a.startTime}${a.endTime ? `–${a.endTime}` : ""} · ${a.user?.name ?? "Unassigned"}`}
-        action={<div className="flex flex-wrap items-center justify-end gap-2"><Badge value={a.status} />{lead && mayWork && <Link href={`/jobs/${a.id}/edit`} className="btn-secondary">Edit</Link>}
+        action={<div className="flex flex-wrap items-center justify-end gap-2"><Badge value={a.status} />{mayMove && <Link href={`/jobs/${a.id}?reschedule=1#reschedule`} className="btn-secondary"><CalendarClock className="h-4 w-4" />Reschedule</Link>}{lead && mayWork && <Link href={`/jobs/${a.id}/edit`} className="btn-secondary">Edit</Link>}
           {lead && mayWork && !link.seriesId && (a.status === "SCHEDULED" || a.status === "IN_PROGRESS" || a.status === "COMPLETED") && (
             <Link href={`/jobs/${a.id}/edit?repeat=w1#repeat`} className="btn-secondary"><Repeat className="mr-1 h-4 w-4" />Make repeating</Link>
           )}</div>}
@@ -153,6 +156,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       )}
       {sp.error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{sp.error}</div>}
+      {sp.moved && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Rescheduled to {fmtDate(a.date)} at {a.startTime}.{a.userId ? " The cleaner was told." : ""}{link.seriesId ? " The rest of the series is unchanged." : ""}</div>}
+      {mayMove && <Reschedule job={{ id: a.id, date: a.date, startTime: a.startTime, endTime: a.endTime, who: a.user?.name ?? null }} today={today()} open={!!sp.reschedule || !!sp.error} />}
       {warnings.length > 0 && (
         <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
           <div className="font-semibold"><TriangleAlert className="mr-1 inline h-4 w-4 align-[-3px]" />Check this assignment</div>
@@ -197,7 +202,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       {suggested && (
         <details className="card mb-4" open={!a.userId}>
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold">{a.userId ? "Suggest someone else" : "Who fits best"}</summary>
-          <p className="muted mb-2 mt-1">Ranked on time off, availability, other jobs that day, hours that week and distance from their other jobs.</p>
+          <p className="muted mb-2 mt-1">Ranked on time off, availability, other work orders that day, hours that week and distance from their other work orders.</p>
           <SuggestionList fits={suggested.fits.filter((f) => f.id !== a.userId)} right={(f) => (
             <form action={assignJob.bind(null, a.id, f.id)}><button className={f.blocked ? "btn-secondary" : "btn-success"}>Assign</button></form>
           )} />
@@ -211,7 +216,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           {est && <p className="mt-1 text-sm text-slate-600">Usually takes about <b>{fmtMinutes(est.minutes)}</b>{est.source === "history" ? ` (from ${est.visits} past visit${est.visits === 1 ? "" : "s"})` : " (from the floor plan's task times)"}</p>}
           {a.location.accessNotes && (seeAccess
             ? <p className="mt-2 text-sm"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{a.location.accessNotes}</p>
-            : mine && a.status === "SCHEDULED" && <p className="mt-2 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of the job.</p>)}
+            : mine && a.status === "SCHEDULED" && <p className="mt-2 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of the work order.</p>)}
           {a.notes && <p className="mt-2 text-sm"><StickyNote className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{a.notes}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <a className="btn-secondary" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(a.location.address)}`}>Directions</a>
@@ -317,7 +322,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       <div className="grid gap-5 md:grid-cols-2">
         {tasks.length > 0 && (
           <section>
-            <h2 className="h2 mb-2">Job checklist</h2>
+            <h2 className="h2 mb-2">Work order checklist</h2>
             <TaskList id={a.id} tasks={tasks} canWork={canWork} canStart={a.status === "SCHEDULED" && mine} />
           </section>
         )}

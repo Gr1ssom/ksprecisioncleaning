@@ -29,8 +29,8 @@ export function ReceiptForm({ supplies, depots, jobs, lead, today }: { supplies:
           <select name="category" defaultValue="Supplies" className="input mt-1">{EXPENSE_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
         </label>
         {jobs.length > 0 && (
-          <label className="text-xs text-slate-500">For a job (optional)
-            <select name="assignmentId" className="input mt-1"><option value="">No job</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}</select>
+          <label className="text-xs text-slate-500">For a work order (optional)
+            <select name="assignmentId" className="input mt-1"><option value="">No work order</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.name}</option>)}</select>
           </label>
         )}
         <label className="text-xs text-slate-500">What for<input name="purpose" className="input mt-1" placeholder="e.g. ran out of glass cleaner" /></label>

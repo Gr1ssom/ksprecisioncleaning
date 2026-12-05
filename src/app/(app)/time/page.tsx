@@ -70,8 +70,8 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
       {sp.error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{sp.error}</div>}
       {sp.deleted && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Deleted. The owner can see what was removed on the Activity page.</div>}
       <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Paid hours" value={total.toFixed(2)} hint={rules.paidDriveTime ? "whole days" : "job time only"} />
-        <Stat label="Days" value={shifts.length} hint={`${entries.length} jobs`} />
+        <Stat label="Paid hours" value={total.toFixed(2)} hint={rules.paidDriveTime ? "whole days" : "work order time only"} />
+        <Stat label="Days" value={shifts.length} hint={`${entries.length} work orders`} />
         <Stat label="Awaiting approval" value={pending.length + pendingDays.length} tone={pending.length + pendingDays.length ? "amber" : "slate"} />
         <Stat label="Miles driven" value={totalMiles.toFixed(1)} hint="pickup → client → drop-off" />
       </div>
@@ -81,7 +81,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
         <button className="btn-secondary">Filter</button>
       </form>
       <h2 className="h2 mb-2">Days</h2>
-      <p className="muted mb-2">From the supply pickup (or first check-in, or start of day) to the supply drop-off (or end of day). Miles are straight-line between check-ins unless a manager entered the day&apos;s miles.{rules.paidDriveTime ? " Drive time and supply runs between jobs are paid." : " Only time at jobs is paid."}{rules.paidBreaks ? " Breaks are paid." : " Breaks are unpaid."}</p>
+      <p className="muted mb-2">From the supply pickup (or first check-in, or start of day) to the supply drop-off (or end of day). Miles are straight-line between check-ins unless a manager entered the day&apos;s miles.{rules.paidDriveTime ? " Drive time and supply runs between work orders are paid." : " Only time at work orders is paid."}{rules.paidBreaks ? " Breaks are paid." : " Breaks are unpaid."}</p>
       {shifts.length === 0 ? <div className="mb-6"><Empty>No days on the clock yet.</Empty></div> : (
         <div className="card mb-6 overflow-x-auto p-0">
           <table className="tbl">
@@ -120,7 +120,7 @@ export default async function TimePage({ searchParams }: { searchParams: Promise
           </table>
         </div>
       )}
-      <h2 className="h2 mb-2">Time at jobs</h2>
+      <h2 className="h2 mb-2">Time at work orders</h2>
       {entries.length === 0 ? <Empty>No time entries.</Empty> : (
         <div className="card overflow-x-auto p-0">
           <table className="tbl">

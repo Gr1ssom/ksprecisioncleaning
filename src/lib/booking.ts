@@ -45,7 +45,7 @@ export async function bookVisit(b: Booking): Promise<{ assignmentId: string | nu
     summary = `${fmtDate(b.date)} at ${fields.startTime}`;
   }
   const url = assignmentId ? `/jobs/${assignmentId}` : "/jobs";
-  if (userId) await notify([userId], { kind: "job", title: `New job: ${loc.name}`, body: summary, url });
+  if (userId) await notify([userId], { kind: "job", title: `New work order: ${loc.name}`, body: summary, url });
   else {
     const field = must(await sb.from("User").select("id, role").eq("active", true).in("role", ["STAFF", "TRAINER"]), "staff") as { id: string; role: Role }[];
     const inScope = (await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), b.locationId) ? u : null)))).filter((x): x is (typeof field)[number] => !!x);

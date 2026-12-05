@@ -36,7 +36,7 @@ function ClientFields({ c, services }: { c?: C; services: Svc[] }) {
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="smoking" defaultChecked={c?.smoking ?? false} className="h-5 w-5" />Smoking household</label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="pets" defaultChecked={c?.pets ?? false} className="h-5 w-5" />Pets</label>
         <input name="petNotes" defaultValue={c?.petNotes ?? ""} placeholder="Which pets? (e.g. 2 dogs, friendly; cat stays in the bedroom)" className="input" />
-        <p className="text-xs text-slate-500">Shown to whoever cleans there, on the job and check-in screens.</p>
+        <p className="text-xs text-slate-500">Shown to whoever cleans there, on the work order and check-in screens.</p>
       </fieldset>
       <fieldset className="space-y-2 sm:col-span-2">
         <legend className="label">Visit reports</legend>

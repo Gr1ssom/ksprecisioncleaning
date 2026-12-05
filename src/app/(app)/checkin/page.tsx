@@ -60,7 +60,7 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
           <div className="text-xs font-semibold uppercase text-emerald-600">Checked in since {fmtTime(active.clockIn)}</div>
           <div className="mb-3 text-lg font-bold">{active.assignment.location.name}</div>
           <div className="flex gap-2">
-            <Link href={`/jobs/${active.assignmentId}`} className="btn-secondary flex-1">Open job</Link>
+            <Link href={`/jobs/${active.assignmentId}`} className="btn-secondary flex-1">Open work order</Link>
             <div className="flex-1">
               <GeoForm action={siteCheckOut} submitLabel="Check out" className="btn-danger w-full" offline="checkOut">
                 <input type="hidden" name="assignmentId" value={active.assignmentId!} />
@@ -79,7 +79,7 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
 
       {mode === "site" ? (
         <div className="space-y-3">
-          {jobs.length === 0 && <Empty>No jobs for you today. Claim an open shift from your dashboard, or ask your manager.</Empty>}
+          {jobs.length === 0 && <Empty>No work orders for you today. Claim an open shift from your dashboard, or ask your manager.</Empty>}
           {jobs.filter((j) => j.id !== active?.assignmentId).map((j) => (
             <div key={j.id} className="card">
               <div className="flex items-start justify-between gap-2">
@@ -120,12 +120,12 @@ export default async function CheckinPage({ searchParams }: { searchParams: Prom
             />
             {jobs.length > 0 && (
               <div>
-                <label className="label" htmlFor="pickup-job">For which job? (optional)</label>
+                <label className="label" htmlFor="pickup-job">For which work order? (optional)</label>
                 <select id="pickup-job" name="assignmentId" className="input" defaultValue={active?.assignmentId ?? (jobs.length === 1 ? jobs[0].id : "")}>
-                  <option value="">Not for one job (general stock)</option>
+                  <option value="">Not for one work order (general stock)</option>
                   {jobs.map((j) => <option key={j.id} value={j.id}>{j.location.name} · {j.startTime}{lead && j.userId !== user.id ? ` · ${j.user?.name ?? "Open shift"}` : ""}</option>)}
                 </select>
-                <p className="mt-1 text-xs text-slate-500">Supplies tied to a job count toward that client&apos;s costs.</p>
+                <p className="mt-1 text-xs text-slate-500">Supplies tied to a work order count toward that client&apos;s costs.</p>
               </div>
             )}
             <input name="note" className="input" placeholder="Note (optional)" />

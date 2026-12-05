@@ -18,7 +18,7 @@ export function SuggestionList({ fits, right }: { fits: Fit[]; right: (f: Fit) =
               {f.blocked && <span className="badge ml-2 bg-red-100 text-red-700">clash</span>}
             </div>
             <div className="text-xs text-slate-500">
-              {f.projected.toFixed(1)} h that week with this job
+              {f.projected.toFixed(1)} h that week with this work order
               {f.notes.length > 0 && " · "}
               {f.notes.map((n, k) => (
                 <span key={n} className={f.blocked && k === 0 ? "font-medium text-red-700" : undefined}>

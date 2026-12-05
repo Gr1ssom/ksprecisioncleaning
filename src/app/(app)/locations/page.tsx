@@ -22,7 +22,7 @@ export default async function Locations() {
   return (
     <>
       <PageHeader title="Locations" subtitle={user.role === "STAFF" ? "The places you are scheduled at" : "Site info, SOPs and floor plans"} action={lead && <Link href="/locations/new" className="btn-primary">New location</Link>} />
-      {locations.length === 0 && <Empty>{user.role === "STAFF" ? "You have no upcoming jobs, so there are no locations to show. They appear here once you are scheduled." : "No locations yet."}</Empty>}
+      {locations.length === 0 && <Empty>{user.role === "STAFF" ? "You have no upcoming work orders, so there are no locations to show. They appear here once you are scheduled." : "No locations yet."}</Empty>}
       <div className="grid gap-3 md:grid-cols-2">
         {locations.map((l) => (
           <Link key={l.id} href={`/locations/${l.id}`} className={`card hover:border-brand-500 ${l.active ? "" : "opacity-60"}`}>

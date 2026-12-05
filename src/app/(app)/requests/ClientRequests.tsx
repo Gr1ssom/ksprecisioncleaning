@@ -114,7 +114,7 @@ export function ClientRequests({ rows, locations, services, prices, portal, emai
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                 <span>{r.client.name} · {r.location?.name ?? "other address"}{r.closeNote && <span className="text-slate-500"> · {r.closeNote}</span>}</span>
                 <span className="flex items-center gap-2">
-                  {r.assignmentId && <Link className="inline-flex min-h-11 min-w-11 items-center justify-center underline" href={`/jobs/${r.assignmentId}`}>Job</Link>}
+                  {r.assignmentId && <Link className="inline-flex min-h-11 min-w-11 items-center justify-center underline" href={`/jobs/${r.assignmentId}`}>Work order</Link>}
                   {r.seriesId && <Link className="inline-flex min-h-11 min-w-11 items-center justify-center underline" href={`/jobs/series/${r.seriesId}`}>Series</Link>}
                   <Badge value={`REQ_${r.status}`} label={REQUEST_LABEL[r.status as RequestStatus].team} />
                 </span>

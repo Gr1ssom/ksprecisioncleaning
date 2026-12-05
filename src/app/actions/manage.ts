@@ -79,17 +79,17 @@ export async function saveAssignment(form: FormData) {
     const changed = (Object.keys(data) as (keyof typeof data)[]).some((k) => (data[k] ?? null) !== (prev[k] ?? null)) || taskLabels.join("\n") !== (prev.tasks ?? []).map((t) => t.label).join("\n");
     must(await sb.from("Assignment").update({ ...data, tasks, ...(prev.seriesId && changed ? { detached: true } : {}) }).eq("id", id), "save job");
     if (prev.userId !== data.userId) {
-      await notify([data.userId], { kind: "job", title: `New job: ${loc.name}`, body: when, url: `/jobs/${id}` });
-      await notify([prev.userId], { kind: "job", title: `Job moved to someone else: ${loc.name}`, body: `${fmtDate(prev.date)} at ${prev.startTime}`, url: "/jobs" });
+      await notify([data.userId], { kind: "job", title: `New work order: ${loc.name}`, body: when, url: `/jobs/${id}` });
+      await notify([prev.userId], { kind: "job", title: `Work order moved to someone else: ${loc.name}`, body: `${fmtDate(prev.date)} at ${prev.startTime}`, url: "/jobs" });
     } else if (prev.date !== data.date || prev.startTime !== data.startTime || prev.locationId !== data.locationId) {
-      await notify([data.userId], { kind: "job", title: `Job changed: ${loc.name}`, body: `Now ${when}.`, url: `/jobs/${id}` });
+      await notify([data.userId], { kind: "job", title: `Work order changed: ${loc.name}`, body: `Now ${when}.`, url: `/jobs/${id}` });
     }
     return done(`/jobs/${id}`);
   }
   const tasks = taskLabels.map((label) => ({ label, done: false }));
   const made = must(await sb.from("Assignment").insert([{ ...data, tasks, createdById: me.id }]).select("id"), "create job") as { id: string }[];
   if (data.userId) {
-    await notify([data.userId], { kind: "job", title: `New job: ${loc.name}`, body: when, url: `/jobs/${made[0].id}` });
+    await notify([data.userId], { kind: "job", title: `New work order: ${loc.name}`, body: when, url: `/jobs/${made[0].id}` });
     // Show the first visit if anything clashes (time off, availability, overlap, overtime).
     if ((await clashesFor({ ...data, id: made[0].id }, data.userId)).length) return done(`/jobs/${made[0].id}`);
   } else {
@@ -108,9 +108,9 @@ export async function setAssignmentStatus(id: string, status: "SCHEDULED" | "CAN
   must(await admin().from("Assignment").update({ status }).eq("id", id), "update job");
   if (status === "CANCELLED") {
     const j = must(await admin().from("Assignment").select("userId, startTime").eq("id", id).single(), "job") as { userId: string | null; startTime: string };
-    await notify([j.userId], { kind: "job", title: `Job cancelled: ${prev.location.name}`, body: `${fmtDate(prev.date)} at ${j.startTime}`, url: `/jobs/${id}` });
+    await notify([j.userId], { kind: "job", title: `Work order cancelled: ${prev.location.name}`, body: `${fmtDate(prev.date)} at ${j.startTime}`, url: `/jobs/${id}` });
   }
-  await audit(me, "job.status", "Assignment", id, `Job at ${prev.location.name} on ${prev.date}: ${prev.status.toLowerCase()} → ${status.toLowerCase()}`, { before: { status: prev.status }, after: { status } });
+  await audit(me, "job.status", "Assignment", id, `Work order at ${prev.location.name} on ${prev.date}: ${prev.status.toLowerCase()} → ${status.toLowerCase()}`, { before: { status: prev.status }, after: { status } });
   revalidatePath("/", "layout");
 }
 
@@ -367,7 +367,7 @@ export async function deleteHours(form: FormData) {
     if (!row) return done("/time");
     must(await sb.from("TimeEntry").delete().eq("id", id), "delete hours");
     const { user, ...before } = row;
-    await audit(me, "time.delete", "TimeEntry", id, `Deleted ${user.name}'s job time of ${fmtDate(String(row.clockIn))}`, { before, after: null });
+    await audit(me, "time.delete", "TimeEntry", id, `Deleted ${user.name}'s work order time of ${fmtDate(String(row.clockIn))}`, { before, after: null });
   }
   done(`/time?deleted=1${s(form, "qs") ? `&${s(form, "qs")}` : ""}`);
 }
@@ -583,7 +583,7 @@ export async function removeUser(id: string): Promise<TeamResult> {
   if (target.role === "OWNER" && (await ownerCount()) <= 1) return { error: "This is the only owner and can't be removed." };
   if (await hasHistory(id)) {
     const r = await setUserActive(id, false);
-    return r.error ? r : { ok: "They have work history, so their login was turned off instead of deleted. Hours and jobs stay for payroll." };
+    return r.error ? r : { ok: "They have work history, so their login was turned off instead of deleted. Hours and work orders stay for payroll." };
   }
   const sb = admin();
   await sb.from("SopAck").delete().eq("userId", id);

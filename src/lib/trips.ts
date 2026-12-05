@@ -17,7 +17,7 @@ export async function dropoff(user: Profile, depotId: string, geo: Geo, note: st
     p_distance: fence.distanceM, p_within: fence.withinFence, p_note: note, p_items: items,
   });
   if (error) {
-    if (error.message.includes("Check out of your job")) throw new FieldError("Check out of your job before dropping off.");
+    if (error.message.includes("Check out of your job")) throw new FieldError("Check out of your work order before dropping off.");
     throw new Error(`Drop-off: ${error.message}`);
   }
   return fence;
