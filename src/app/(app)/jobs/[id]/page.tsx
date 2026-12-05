@@ -1,4 +1,4 @@
-import { BookOpen, KeyRound, StickyNote } from "lucide-react";
+import { BookOpen, KeyRound, MapPin, StickyNote } from "lucide-react";
 import Link from "next/link";
 import { HomeFlags } from "@/components/HomeFlags";
 import { notFound } from "next/navigation";
@@ -98,7 +98,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
   const [estMap, series, suggested, supplies] = await Promise.all([
     estimatesFor([a]),
     mgr && link.seriesId ? sb.from("JobSeries").select("*").eq("id", link.seriesId).maybeSingle().then((r) => must(r, "series") as JobSeries | null) : null,
-    mgr && mayWork && a.status === "SCHEDULED" ? suggestPeople(a) : null,
+    mgr && mayWork && a.status === "SCHEDULED" && !a.userId ? suggestPeople(a) : null, // open shift only; reassigning is on Edit
     mgr ? sb.from("StockMovement").select("delta, supply:Supply(name, unit, unitCost)").eq("assignmentId", a.id).eq("reason", "PICKUP")
       .then((r) => must(r, "supplies") as unknown as { delta: number; supply: { name: string; unit: string; unitCost: number } }[]) : [],
   ]);
@@ -157,7 +157,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       )}
       {sp.error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{sp.error}</div>}
       {sp.moved && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Rescheduled to {fmtDate(a.date)} at {a.startTime}.{a.userId ? " The cleaner was told." : ""}{link.seriesId ? " The rest of the series is unchanged." : ""}</div>}
-      {mayMove && <Reschedule job={{ id: a.id, date: a.date, startTime: a.startTime, endTime: a.endTime, who: a.user?.name ?? null }} today={today()} open={!!sp.reschedule || !!sp.error} />}
+      {mayMove && sp.reschedule && <Reschedule job={{ id: a.id, date: a.date, startTime: a.startTime, endTime: a.endTime, who: a.user?.name ?? null }} today={today()} open />}
       {warnings.length > 0 && (
         <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
           <div className="font-semibold"><TriangleAlert className="mr-1 inline h-4 w-4 align-[-3px]" />Check this assignment</div>
@@ -200,8 +200,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
         </div>
       )}
       {suggested && (
-        <details className="card mb-4" open={!a.userId}>
-          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">{a.userId ? "Suggest someone else" : "Who fits best"}</summary>
+        <details className="card mb-4" open>
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Who fits best</summary>
           <p className="muted mb-2 mt-1">Ranked on time off, availability, other work orders that day, hours that week and distance from their other work orders.</p>
           <SuggestionList fits={suggested.fits.filter((f) => f.id !== a.userId)} right={(f) => (
             <form action={assignJob.bind(null, a.id, f.id)}><button className={f.blocked ? "btn-secondary" : "btn-success"}>Assign</button></form>
@@ -211,7 +211,11 @@ export default async function JobPage({ params, searchParams }: { params: Promis
 
       <div className="mb-5 grid gap-3 md:grid-cols-3">
         <div className="card md:col-span-2">
-          <div className="text-xs text-slate-500">{a.location.address}</div>
+          <div className="eyebrow text-slate-500">Address</div>
+          <a href={`https://maps.google.com/?q=${encodeURIComponent(a.location.address)}`} target="_blank" rel="noreferrer"
+            className="mt-1 flex items-start gap-2 font-serif text-2xl font-bold leading-tight text-ink underline-offset-4 hover:underline md:text-3xl">
+            <MapPin className="mt-1 h-6 w-6 shrink-0" />{a.location.address}
+          </a>
           <HomeFlags c={a.location.client} className="mt-2" />
           {est && <p className="mt-1 text-sm text-slate-600">Usually takes about <b>{fmtMinutes(est.minutes)}</b>{est.source === "history" ? ` (from ${est.visits} past visit${est.visits === 1 ? "" : "s"})` : " (from the floor plan's task times)"}</p>}
           {a.location.accessNotes && (seeAccess

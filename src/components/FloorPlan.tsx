@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef } from "react";
+import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { roomIcon } from "./roomIcons";
 
 export type PlanRoom = { id: string; name: string; points: number[][]; color: string; type?: string };
@@ -16,6 +16,13 @@ export function centroid(points: number[][]) {
   }
   if (Math.abs(a) < 1e-6) return [points.reduce((s, p) => s + p[0], 0) / points.length, points.reduce((s, p) => s + p[1], 0) / points.length];
   return [cx / (3 * a), cy / (3 * a)];
+}
+
+/** Width of a room's bounding box, in % of the canvas. */
+export function roomWidth(points: number[][]) {
+  if (!points.length) return 100;
+  const xs = points.map((pt) => pt[0]);
+  return Math.max(...xs) - Math.min(...xs);
 }
 
 /** Point-in-polygon (coords in %). */
@@ -47,9 +54,22 @@ export const FloorPlan = forwardRef<HTMLDivElement, {
   cursor?: string;
   grid?: boolean;
 }>(function FloorPlan(p, ref) {
+  // Canvas width in px, so each label can fit inside its room instead of spilling over its neighbours.
+  const [px, setPx] = useState(0);
+  const ro = useRef<ResizeObserver | null>(null);
+  const setRef = useCallback((el: HTMLDivElement | null) => {
+    if (typeof ref === "function") ref(el); else if (ref) ref.current = el;
+    ro.current?.disconnect();
+    if (el && typeof ResizeObserver !== "undefined") {
+      setPx(el.clientWidth);
+      ro.current = new ResizeObserver(([e]) => setPx(e.contentRect.width));
+      ro.current.observe(el);
+    }
+  }, [ref]);
+  useEffect(() => () => ro.current?.disconnect(), []);
   return (
     <div
-      ref={ref}
+      ref={setRef}
       className="relative w-full select-none overflow-hidden rounded-lg border border-slate-200 bg-slate-100 touch-none"
       style={{
         aspectRatio: String(p.aspect), cursor: p.cursor,
@@ -77,12 +97,19 @@ export const FloorPlan = forwardRef<HTMLDivElement, {
         const f = p.fill?.(r);
         const Icon = r.type ? roomIcon(r.type) : null;
         const n = p.order?.[r.id];
+        // Keep the label inside the room: wrap the name when the room is narrow, and show only the
+        // number (or icon) when even one word won't fit. The full name stays in the title.
+        const w = roomWidth(r.points);
+        const roomPx = px ? (w / 100) * px : Infinity;
+        const tiny = roomPx < 44;
+        const mark = n != null ? <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#111] text-[9px] text-white">{n}</span> : Icon ? <Icon className="h-3 w-3 shrink-0" /> : null;
         return (
-          <div key={r.id} className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-center" style={{ left: `${x}%`, top: `${y}%`, color: "#111" }}>
-            <div className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/90 py-0.5 pl-1 pr-2 text-[10px] font-semibold shadow-sm sm:text-xs">
-              {n != null ? <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#111] text-[9px] text-white">{n}</span> : Icon ? <Icon className="h-3 w-3" /> : null}
-              {r.name}
-            </div>
+          <div key={r.id} title={r.name} className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center" style={{ left: `${x}%`, top: `${y}%`, color: "#111", maxWidth: `${Math.max(w - 1, 1)}%` }}>
+            {tiny && mark
+              ? <div className="rounded-full bg-white/90 p-0.5 shadow-sm">{mark}</div>
+              : <div className={`inline-flex max-w-full items-center justify-center gap-1 bg-white/90 py-0.5 pl-1 pr-2 text-[10px] font-semibold leading-tight shadow-sm sm:text-xs ${roomPx < 110 ? "flex-wrap rounded-lg" : "whitespace-nowrap rounded-full"}`}>
+                  {mark}<span className="min-w-0 [overflow-wrap:anywhere]">{r.name}</span>
+                </div>}
             {f?.badge && <div className="mt-0.5 whitespace-nowrap text-[10px] font-bold" style={{ textShadow: "0 0 3px #fff, 0 0 3px #fff" }}>{f.badge}</div>}
           </div>
         );
