@@ -114,7 +114,7 @@ export default async function PortalPage({ params, searchParams }: { params: Pro
             <div><label className="label" htmlFor="rq-time">Preferred time</label><input id="rq-time" type="time" name="preferredTime" className="input" /></div>
             <div><label className="label" htmlFor="rq-rep">How often</label>
               <select id="rq-rep" name="repeat" className="input" defaultValue="once">
-                <option value="once">Just once</option><option value="w1">Every week</option><option value="w2">Every 2 weeks</option><option value="w4">Every 4 weeks</option><option value="m">Monthly</option>
+                <option value="once">Just once</option><option value="wd">Every weekday (Mon–Fri)</option><option value="w1">Every week</option><option value="w2">Every 2 weeks</option><option value="w4">Every 4 weeks</option><option value="m">Monthly (same weekday)</option><option value="md">Monthly (same date)</option>
               </select></div>
           </div>
           <div><label className="label" htmlFor="rq-det">Details</label>
