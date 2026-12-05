@@ -91,6 +91,7 @@ export function ClientRequests({ rows, locations, services, prices, portal, emai
                       <button formAction={quoteRequest} className="btn-primary">{r.status === "QUOTED" ? "Send new quote" : "Send quote"}</button>
                       <button formAction={bookRequestNow} className="btn-secondary">Book now</button>
                     </div>
+                    <p className="text-xs text-slate-500 sm:col-span-2">Not sure of the price? <Link className="underline" href={`/quotes/new?requestId=${r.id}`}>Price it with the quote calculator</Link> (home size, kind of clean, add-ons) and send a branded PDF.</p>
                     <p className="text-xs text-slate-500 sm:col-span-2">Send quote: the client accepts it on their page and the visit is booked then. Book now: for something already agreed (e.g. on the phone).</p>
                   </form>
                 )}

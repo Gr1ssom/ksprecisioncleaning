@@ -228,6 +228,24 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
 - **Invoice PDF:** `src/lib/invoicePdf.ts` (dependency-free writer, tested), `/invoices/[id]/pdf`
   (managers, client scope) and `/c/<token>/invoices/<id>/pdf` (portal, that client's sent/paid only).
 
+## Quotes (v1.13)
+- **Quote calculator** (`/quotes`, Clients section, managers): price = work minutes × `hourlyRate`, never
+  below `minimum`; minutes = base + per bedroom / full bath / half bath + per 1,000 sq ft, times the
+  service's `ServiceType.quoteMultiplier` (deep 1.5, maintenance 0.85). Frequency discount comes off
+  the clean, add-ons (`QuoteAddon`) at full price. All maths in `priceQuote()` (`src/lib/quote.ts`,
+  pure, tested); owner rules in the `quoteRules` setting (`getQuoteRules()`, edited on `/quotes/settings`).
+  `saveQuote` always recomputes on the server; only drafts can be edited.
+- `Quote` (number `Q-` from `quote_number_seq`, never computed) for a client/location or a prospect
+  (name/email/phone/address). Sent → the customer opens `/q/<token>` (public, in `PUBLIC`), downloads
+  the branded PDF (`quotePdf()` in `src/lib/quotePdf.ts`, shares the invoice PDF writer, serif "KS"
+  lockup) and accepts or declines (`answerQuote`, token is the key). Accepting sets the client's
+  price only when they had none (`priceAction()`) and alerts managers; then "Book" opens New job.
+  Expired = past `validUntil` and unanswered (`quoteState()`).
+- **Laser check:** `Location` keeps `bedrooms`, `fullBaths`, `halfBaths`, `sqft` and, when measured on site
+  with the laser, `sqftMeasuredAt`/`sqftMeasuredById` (location page "Home size", `saveHomeSize`). An
+  estimate never overwrites a laser measurement. A measurement further than `sqftTolerance`% from a
+  sent/accepted quote's estimate (`sqftCheck()`) shows a re-quote banner on the location and the quote.
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call

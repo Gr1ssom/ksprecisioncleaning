@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, MapPin, CalendarDays, Building2, BookOpen, TriangleAlert, Clock, Package,
-  BarChart3, Handshake, ReceiptText, FlaskConical, Banknote, BadgeDollarSign, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, type LucideIcon,
+  BarChart3, Handshake, ReceiptText, FlaskConical, Banknote, BadgeDollarSign, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, Calculator, type LucideIcon,
 } from "lucide-react";
 import { atLeast, isField, type Role } from "./session";
 
@@ -29,6 +29,7 @@ const training: NavLink = { href: "/team/training", label: "Training", icon: Gra
 const sds: NavLink = { href: "/sds", label: "Safety sheets", icon: FlaskConical, min: "STAFF" };
 const receipts: NavLink = { href: "/receipts", label: "Receipts", icon: ReceiptText, min: "STAFF" };
 const rates: NavLink = { href: "/payroll/rates", label: "Pay rates", icon: BadgeDollarSign, min: "OWNER" };
+const quotes: NavLink = { href: "/quotes", label: "Quotes", icon: Calculator, min: "MANAGER" };
 const expenses: NavLink = { href: "/expenses", label: "Expenses", icon: Banknote, min: "OWNER" };
 
 /** Staff and trainers work from a short flat list: the things they do on site. */
@@ -37,7 +38,7 @@ const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true
 /** Managers and the owner: related pages share one sidebar entry and switch with tabs. */
 const LEAD: NavItem[] = [
   dashboard, checkin, { ...jobs, tabs: [schedule, series, route] },
-  { ...clients, mobile: true, tabs: [clients, locations, sops, sds] },
+  { ...clients, mobile: true, tabs: [clients, quotes, locations, sops, sds] },
   { ...hours, tabs: [hours, requests, timeoff, payroll, rates] },
   { href: "/invoices", label: "Invoices", icon: Receipt, min: "MANAGER" },
   {
