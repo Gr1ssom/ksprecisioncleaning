@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge, Empty } from "@/components/ui";
 import { ShareLink } from "@/components/ShareLink";
 import { bookRequestNow, closeRequest, quoteRequest } from "@/app/actions/clientRequests";
-import { REQUEST_LABEL, type RequestStatus } from "@/lib/clientRequestRules";
+import { REQUEST_LABEL, REQUEST_REPEATS, type RequestStatus } from "@/lib/clientRequestRules";
 import { REPEAT_CHOICES, describeSeries, patternFromChoice } from "@/lib/series";
 import { fmtDate, fmtDateTime, money } from "@/lib/format";
 import type { RequestRow } from "@/lib/requestBooking";
@@ -81,7 +81,7 @@ export function ClientRequests({ rows, locations, services, prices, portal, emai
                     <div><label className="label" htmlFor={`t-${r.id}`}>Start</label>
                       <input id={`t-${r.id}`} type="time" name="time" className="input" defaultValue={r.quoteTime ?? r.preferredTime ?? ""} /></div>
                     <div><label className="label" htmlFor={`r-${r.id}`}>Repeats</label>
-                      <select id={`r-${r.id}`} name="repeat" className="input" defaultValue={r.repeat}>{REPEAT_CHOICES.filter((c) => c.value !== "mlast").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></div>
+                      <select id={`r-${r.id}`} name="repeat" className="input" defaultValue={r.repeat}>{REPEAT_CHOICES.filter((c) => (REQUEST_REPEATS as readonly string[]).includes(c.value)).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select></div>
                     <div><label className="label" htmlFor={`p-${r.id}`}>Price per visit ($)</label>
                       <input id={`p-${r.id}`} type="number" step="0.01" min="1" name="price" className="input" defaultValue={r.quotePrice ?? usual ?? ""} placeholder={usual ? String(usual) : "e.g. 185"} />
                       <p className="mt-1 text-xs text-slate-500">{usual ? `Their usual price for this service is ${money(usual)}.` : "No price set for this client and service yet; an accepted quote sets it."}</p></div>

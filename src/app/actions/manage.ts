@@ -53,9 +53,10 @@ export async function saveAssignment(form: FormData) {
     notes: s(form, "notes"),
   };
   const backTo = id ? `/jobs/${id}/edit` : "/jobs/new";
-  // "Repeats" on a new job makes a series (its visits are made ahead; see saveSeries).
+  // "Repeats" on a new job makes a series (its visits are made ahead; see saveSeries); on an
+  // existing one-off job it turns the job into the first visit of a new series.
   const repeat = String(form.get("repeat") ?? "once");
-  if (!id && repeat !== "once") return saveSeries(form);
+  if (repeat !== "once") return saveSeries(form);
   if (!(await locationManageable(me, data.locationId))) redirect(`${backTo}?error=${encodeURIComponent("That location is outside the clients and locations you manage.")}`);
   if (data.userId) {
     // People limited to certain places can only be given jobs there.

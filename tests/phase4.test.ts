@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choiceOf, describeSeries, isLastOfMonth, nthOf, nthWeekday, patternFromChoice, seriesDates } from "../src/lib/series";
+import { choiceOf, describeEnd, describeSeries, isLastOfMonth, nextDates, nthOf, nthWeekday, parseRepeat, patternFromChoice, seriesDates } from "../src/lib/series";
 import { dayLimit, estimateMinutes, expectedEnd, fmtMinutes, loadHours, median, overbooked } from "../src/lib/estimate";
 import { directionsUrl, rankPeople, type PersonDay } from "../src/lib/schedule";
 import { lastWeeks, mondayOf, onTime, pct, weeklyLabour } from "../src/lib/trends";
@@ -34,8 +34,62 @@ describe("job series dates", () => {
     expect(describeSeries(weekly(2))).toBe("Every 2 weeks on Tuesday");
     expect(describeSeries({ pattern: "monthly", everyWeeks: 1, nth: 5, startDate: "2026-12-25" })).toBe("Monthly on the last Friday");
     expect(patternFromChoice("once", "2026-12-01")).toBeNull();
-    expect(patternFromChoice("m", "2026-12-29")).toEqual({ pattern: "monthly", everyWeeks: 1, nth: 4 }); // 5th Tuesday → 4th
-    for (const c of ["w1", "w2", "w4", "m", "mlast"]) expect(choiceOf(patternFromChoice(c, "2026-12-08")!)).toBe(c);
+    expect(patternFromChoice("m", "2026-12-29")).toMatchObject({ pattern: "monthly", everyWeeks: 1, nth: 4 }); // 5th Tuesday → 4th
+    for (const c of ["d1", "wd", "w1", "w2", "w3", "w4", "m", "mlast", "md"]) expect(choiceOf({ ...patternFromChoice(c, "2026-12-08")!, startDate: "2026-12-08" })).toBe(c);
+    expect(patternFromChoice("custom", "2026-12-08")).toBeNull();
+  });
+});
+
+describe("flexible repeats", () => {
+  // 2026-12-07 is a Monday.
+  const base = { everyWeeks: 1, nth: null, startDate: "2026-12-07", endDate: null };
+  it("every weekday, and several days a week", () => {
+    const wd = { ...base, pattern: "weekly" as const, daysOfWeek: [1, 2, 3, 4, 5] };
+    expect(seriesDates(wd, "2026-12-07", "2026-12-15")).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]);
+    expect(describeSeries(wd)).toBe("Every weekday (Mon–Fri)");
+    const mwf = { ...base, pattern: "weekly" as const, everyWeeks: 2, daysOfWeek: [5, 1, 3] };
+    expect(seriesDates(mwf, "2026-12-07", "2026-12-27")).toEqual(["2026-12-07", "2026-12-09", "2026-12-11", "2026-12-21", "2026-12-23", "2026-12-25"]);
+    expect(describeSeries(mwf)).toBe("Every 2 weeks on Mon, Wed and Fri");
+    expect(describeSeries({ ...base, pattern: "weekly", daysOfWeek: [2, 4] })).toBe("Every week on Tue and Thu");
+  });
+  it("a start mid-week only counts days from the start on, and the 2-week rhythm follows the start week", () => {
+    const tt = { ...base, startDate: "2026-12-09", pattern: "weekly" as const, everyWeeks: 2, daysOfWeek: [1, 4] }; // a Wednesday
+    expect(seriesDates(tt, "2026-12-01", "2026-12-31")).toEqual(["2026-12-10", "2026-12-21", "2026-12-24"]);
+  });
+  it("every N days, weekends included", () => {
+    const d3 = { ...base, pattern: "daily" as const, everyDays: 3 };
+    expect(seriesDates(d3, "2026-12-08", "2026-12-20")).toEqual(["2026-12-10", "2026-12-13", "2026-12-16", "2026-12-19"]);
+    expect(describeSeries(d3)).toBe("Every 3 days");
+    expect(describeSeries({ ...base, pattern: "daily" })).toBe("Every day");
+  });
+  it("every N months on a weekday or a date, short months use their last day", () => {
+    const q = { ...base, startDate: "2026-12-08", pattern: "monthly" as const, nth: 2, everyMonths: 3 };
+    expect(seriesDates(q, "2026-12-01", "2027-12-31")).toEqual(["2026-12-08", "2027-03-09", "2027-06-08", "2027-09-14", "2027-12-14"]);
+    expect(describeSeries(q)).toBe("Every 3 months on the 2nd Tuesday");
+    const d31 = { ...base, startDate: "2027-01-31", pattern: "monthday" as const, monthDay: 31 };
+    expect(seriesDates(d31, "2027-01-01", "2027-04-30")).toEqual(["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"]);
+    expect(describeSeries(d31)).toBe("Monthly on the last day");
+    expect(describeSeries({ ...d31, monthDay: 15, everyMonths: 2 })).toBe("Every 2 months on the 15th");
+  });
+  it("stops after a number of visits, counted from the start, and skips pauses without counting them", () => {
+    const w = { ...base, pattern: "weekly" as const, maxVisits: 3, pauses: [{ from: "2026-12-14", to: "2026-12-20" }] };
+    expect(seriesDates(w, "2026-12-01", "2027-03-01")).toEqual(["2026-12-07", "2026-12-21", "2026-12-28"]);
+    expect(seriesDates(w, "2026-12-22", "2027-03-01")).toEqual(["2026-12-28"]);
+    expect(nextDates({ ...base, pattern: "weekly" }, "2026-12-08", 2)).toEqual(["2026-12-14", "2026-12-21"]);
+    expect(describeEnd({ endDate: null, maxVisits: 3 }, (d) => d)).toBe("3 visits");
+    expect(describeEnd({ endDate: "2027-01-01", maxVisits: null }, (d) => d)).toBe("until 2027-01-01");
+  });
+  it("reads the form and says what to fix", () => {
+    const form = (o: Record<string, string>, days: string[] = []) => ({ get: (k: string) => o[k] ?? null, getAll: (k: string) => (k === "days" ? days : []) });
+    expect(parseRepeat(form({ repeat: "once" }), "2026-12-07")).toEqual({ ok: true, value: null });
+    const c = parseRepeat(form({ repeat: "custom", freq: "weekly", every: "1", ends: "after", maxVisits: "12" }, ["1", "3", "5"]), "2026-12-07");
+    expect(c.ok && c.value).toMatchObject({ rule: { pattern: "weekly", daysOfWeek: [1, 3, 5] }, maxVisits: 12, endDate: null });
+    expect(parseRepeat(form({ repeat: "custom", freq: "weekly", every: "1" }), "2026-12-07")).toEqual({ ok: false, error: "Pick at least one day of the week." });
+    expect(parseRepeat(form({ repeat: "custom", freq: "daily", every: "99" }), "2026-12-07").ok).toBe(false);
+    expect(parseRepeat(form({ repeat: "w1", ends: "on", endDate: "2026-12-01" }), "2026-12-07").ok).toBe(false);
+    const m = parseRepeat(form({ repeat: "custom", freq: "monthly", every: "3", monthBy: "lastday" }), "2026-12-07");
+    expect(m.ok && m.value?.rule).toMatchObject({ pattern: "monthday", everyMonths: 3, monthDay: 31 });
+    expect(parseRepeat(form({ repeat: "wd", ends: "on", endDate: "2026-12-06" }), "2026-12-05").ok).toBe(false); // weekend only
   });
 });
 

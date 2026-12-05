@@ -135,14 +135,21 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   usual cleaner, checklist, notes. New job fills in from it.
 
 ## Running the business (Phase 4)
-- **Recurring series:** `JobSeries` (weekly every 1/2/4 weeks on the start weekday, or monthly on the
-  nth / last weekday; optional end). Dates come only from `seriesDates()` in `src/lib/series.ts`
+- **Recurring series:** `JobSeries` rules: daily (every N days), weekly (every N weeks on chosen
+  weekdays `daysOfWeek`, e.g. Mon–Fri or Mon/Wed/Fri; none = the start weekday; weeks run Mon–Sun from
+  the start week), monthly on the nth / last weekday or on a day of the month (`monthday`, short months
+  use their last day), every N months. Ends never, on `endDate` or after `maxVisits` (counted from the
+  start; skipped visits count, `pauses` don't). `pauses` are date ranges with no visits (series page).
+  The form's repeat fields (`RepeatFields`) are read on both sides by `parseRepeat()`; quick choices
+  are `REPEAT_CHOICES`. Dates come only from `seriesDates()` in `src/lib/series.ts`
   (pure, tested). Visits are `Assignment` rows with `seriesId` + `seriesDate` (the slot; unique), made
   8 weeks ahead by `topUpSeries()` on create and once a Chicago day from `/api/cron`. Editing a series
   (`saveSeries` → `replanSeries()`) changes every future visit that still follows it; a visit edited
   on its own gets `detached = true` and is left alone. Skip = that visit cancelled (slot kept). Future
   never-started visits a series no longer has are placeholders and are removed; anything touched
-  (check-in, time, briefing, request) is cancelled instead. "Repeats" on the new-job form makes a series.
+  (check-in, time, briefing, request) is cancelled instead. "Repeats" on the new-job form makes a series; on a one-off job's edit form ("Make repeating" on
+  the job page) it turns that job into the series' first visit (`saveSeries` with the job `id`; linked
+  as `detached` when the rule doesn't land on its date).
 - **Job length:** `estimatesFor()` (`src/lib/estimates.ts`) → `estimateMinutes()` (`src/lib/estimate.ts`,
   pure): median of the last 10 closed visits at that location + service (job time, else room timers),
   else the floor plan's task minutes. It drives card end times, `loadHours()` for week hours and

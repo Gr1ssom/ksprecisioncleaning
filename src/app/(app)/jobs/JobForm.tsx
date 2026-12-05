@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { saveAssignment } from "@/app/actions/manage";
 import { saveSeries } from "@/app/actions/plan";
-import { REPEAT_CHOICES, choiceOf, describeSeries, patternFromChoice } from "@/lib/series";
+import { RepeatFields } from "./RepeatFields";
 import type { jobDefaults } from "@/lib/templates";
 import type { JobSeries } from "@/lib/types";
 
@@ -35,10 +35,9 @@ export function JobForm({ locations, staff, serviceTypes, job, series, defaults,
     ? { serviceTypeId: src.serviceTypeId ?? serviceTypes[0]?.id ?? "", startTime: src.startTime, endTime: src.endTime ?? "", userId: src.userId ?? "", tasks: src.tasks.map((t) => t.label).join("\n"), notes: src.notes ?? "" }
     : carried(fill(firstLoc)));
   const [date, setDate] = useState(series?.startDate ?? job?.date ?? defaults?.date ?? today ?? "");
-  const [repeat, setRepeat] = useState(series ? choiceOf(series) : defaults?.repeat ?? "once");
+  const [repeat, setRepeat] = useState(series ? "series" : defaults?.repeat ?? "once");
   const set = (k: keyof Defaults) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const fromTemplate = !src && !!templates[locationId];
-  const pattern = date ? patternFromChoice(repeat, date) : null;
 
   return (
     <form action={series ? saveSeries : saveAssignment} className="card max-w-2xl space-y-4">
@@ -85,25 +84,17 @@ export function JobForm({ locations, staff, serviceTypes, job, series, defaults,
         <label className="label" htmlFor="jf-notes">Notes</label>
         <textarea id="jf-notes" name="notes" rows={2} className="input" value={v.notes} onChange={set("notes")} />
       </div>
-      {!job && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor="jf-repeat">Repeats</label>
-            <select id="jf-repeat" name="repeat" className="input" value={repeat} onChange={(e) => setRepeat(e.target.value)}>
-              {REPEAT_CHOICES.filter((c) => !series || c.value !== "once").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-            {pattern && date && <p className="mt-1 text-xs text-slate-500">{describeSeries({ ...pattern, startDate: date })}. Visits are made 8 weeks ahead.</p>}
-          </div>
-          {repeat !== "once" && (
-            <div>
-              <label className="label" htmlFor="jf-end">Ends (optional)</label>
-              <input id="jf-end" type="date" name="endDate" className="input" min={date} defaultValue={series?.endDate ?? defaults?.endDate ?? ""} />
-            </div>
-          )}
-        </div>
+      {!job?.seriesId && (
+        // New job, a one-off job being edited (it becomes the first visit), or the series itself.
+        <RepeatFields key={series?.id ?? "job"} date={date} today={today} allowOnce={!series} initialChoice={defaults?.repeat}
+          initial={series ? { ...series, everyDays: series.everyDays ?? 1, everyMonths: series.everyMonths ?? 1, maxVisits: series.maxVisits ?? null } : undefined}
+          onChoice={setRepeat} />
+      )}
+      {job && !job.seriesId && repeat !== "once" && (
+        <p className="text-sm text-slate-600">This job becomes the first visit of the series; the rest are added to the schedule.</p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button className="btn-primary">{job || series ? "Save" : "Create"}</button>
+        <button className="btn-primary">{job ? (repeat !== "once" && !job.seriesId ? "Save and repeat" : "Save") : series ? "Save" : "Create"}</button>
         {!job && !series && (
           // Re-opens this page with what's typed so far and ranks people for that date and time.
           <button className="btn-secondary" formAction="/jobs/new" formMethod="get" formNoValidate>Who&apos;s free?</button>

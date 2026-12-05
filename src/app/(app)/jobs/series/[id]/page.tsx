@@ -6,9 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { Badge, PageHeader } from "@/components/ui";
 import { locationManageable, visibleLocationIds } from "@/lib/access";
 import { serviceTypes } from "@/lib/pricing";
-import { describeSeries } from "@/lib/series";
+import { describeEnd, describeSeries } from "@/lib/series";
 import { fmtDate, today } from "@/lib/format";
-import { skipVisit, stopSeries } from "@/app/actions/plan";
+import { setPause, skipVisit, stopSeries } from "@/app/actions/plan";
 import type { Assignment, JobSeries, SeriesLink } from "@/lib/types";
 import { JobForm } from "../../JobForm";
 
@@ -30,12 +30,13 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
   ]);
   const visits = must(vr, "visits") as unknown as (Pick<Assignment, "id" | "date" | "startTime" | "status"> & Pick<SeriesLink, "detached" | "seriesDate"> & { user: { name: string } | null })[];
   const t = today();
+  const pauses = s.pauses ?? [];
   return (
     <>
       <Link href="/jobs/series" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-slate-500"><ArrowLeft className="h-4 w-4" />Repeating jobs</Link>
-      <PageHeader title={s.location.name} subtitle={`${describeSeries(s)} at ${s.startTime}${s.endDate ? ` · until ${fmtDate(s.endDate)}` : ""}`}
+      <PageHeader title={s.location.name} subtitle={`${describeSeries(s)} at ${s.startTime}${describeEnd(s, fmtDate) ? ` · ${describeEnd(s, fmtDate)}` : ""}`}
         action={<span className={`badge ${s.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{s.active ? "active" : "stopped"}</span>} />
-      {sp.created && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Series created. Visits for the next 8 weeks are on the schedule; more are added each day.</div>}
+      {sp.created && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{sp.created === "job" ? "The job now repeats and is the first visit of this series." : "Series created."} Visits for the next 8 weeks are on the schedule; more are added each day.</div>}
       {sp.saved && <div className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Saved. Every future visit that still follows the series now matches.</div>}
       {sp.error && <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
 
@@ -75,6 +76,30 @@ export default async function SeriesPage({ params, searchParams }: { params: Pro
             ))}
             {visits.length === 0 && <div className="p-3 text-slate-500">No visits in the last two weeks or coming up.</div>}
           </div>
+
+          {s.active && (
+            <>
+              <h2 className="h2 mb-1 mt-5">Pauses</h2>
+              <p className="muted mb-2">No visits between these dates (a client away, a holiday). The series carries on afterwards.</p>
+              <div className="card space-y-3 text-sm">
+                {pauses.length > 0 && (
+                  <ul className="divide-y divide-slate-100">
+                    {pauses.map((p) => (
+                      <li key={p.from + p.to} className="flex items-center justify-between gap-2 py-2">
+                        <span className={p.to < t ? "text-slate-500" : ""}>{fmtDate(p.from)}{p.to !== p.from ? ` – ${fmtDate(p.to)}` : ""}{p.to < t ? " (over)" : ""}</span>
+                        <form action={setPause.bind(null, s.id)}><input type="hidden" name="remove" value={`${p.from}|${p.to}`} /><button className="btn-secondary">Remove</button></form>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form action={setPause.bind(null, s.id)} className="grid grid-cols-2 items-end gap-2">
+                  <div><label className="label" htmlFor="pz-from">From</label><input id="pz-from" type="date" name="from" min={t} className="input" required /></div>
+                  <div><label className="label" htmlFor="pz-to">To</label><input id="pz-to" type="date" name="to" min={t} className="input" required /></div>
+                  <button className="btn-secondary col-span-2">Add pause</button>
+                </form>
+              </div>
+            </>
+          )}
         </section>
       </div>
     </>

@@ -3,7 +3,7 @@
 
 export type RequestKind = "VISIT" | "QUOTE";
 export type RequestStatus = "NEW" | "QUOTED" | "BOOKED" | "DECLINED" | "CLOSED";
-export const REQUEST_REPEATS = ["once", "w1", "w2", "w4", "m"] as const;
+export const REQUEST_REPEATS = ["once", "wd", "w1", "w2", "w4", "m", "md"] as const;
 /** At most this many requests a client can send in 24 hours (the portal link has no sign-in). */
 export const REQUESTS_PER_DAY = 5;
 

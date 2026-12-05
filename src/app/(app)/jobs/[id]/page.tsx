@@ -33,7 +33,7 @@ import type { Inspection, JobSeries, SeriesLink, VisitFeedback, VisitReport } fr
 import { estimatesFor, estKey } from "@/lib/estimates";
 import { fmtMinutes } from "@/lib/estimate";
 import { suggestPeople } from "@/lib/suggest";
-import { describeSeries } from "@/lib/series";
+import { describeEnd, describeSeries } from "@/lib/series";
 import { assignJob, skipVisit } from "@/app/actions/plan";
 import { money } from "@/lib/format";
 import { Repeat } from "lucide-react";
@@ -138,7 +138,10 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       <PageHeader
         title={a.location.name}
         subtitle={`${a.serviceType?.name ?? "Clean"} · ${fmtDate(a.date)} · ${a.startTime}${a.endTime ? `–${a.endTime}` : ""} · ${a.user?.name ?? "Unassigned"}`}
-        action={<div className="flex items-center gap-2"><Badge value={a.status} />{lead && mayWork && <Link href={`/jobs/${a.id}/edit`} className="btn-secondary">Edit</Link>}</div>}
+        action={<div className="flex flex-wrap items-center justify-end gap-2"><Badge value={a.status} />{lead && mayWork && <Link href={`/jobs/${a.id}/edit`} className="btn-secondary">Edit</Link>}
+          {lead && mayWork && !link.seriesId && (a.status === "SCHEDULED" || a.status === "IN_PROGRESS" || a.status === "COMPLETED") && (
+            <Link href={`/jobs/${a.id}/edit?repeat=w1#repeat`} className="btn-secondary"><Repeat className="mr-1 h-4 w-4" />Make repeating</Link>
+          )}</div>}
       />
       {sp.done && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Checked out. Nice work!</div>}
       {sp.created === "followup" && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Re-clean booked. The cleaner and managers were told.</div>}
@@ -181,7 +184,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
       {series && (
         <div className="card mb-4 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>
-            <Repeat className="mr-1 inline h-4 w-4 align-[-3px]" />Repeating: <b>{describeSeries(series)}</b> at {series.startTime}
+            <Repeat className="mr-1 inline h-4 w-4 align-[-3px]" />Repeating: <b>{describeSeries(series)}</b> at {series.startTime}{describeEnd(series, fmtDate) && `, ${describeEnd(series, fmtDate)}`}
             {link.detached && <span className="text-slate-500"> · this visit was changed on its own</span>}
           </span>
           <span className="flex flex-wrap gap-2">

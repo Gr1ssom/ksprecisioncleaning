@@ -4,7 +4,7 @@ import { admin, must } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
 import { Empty, PageHeader } from "@/components/ui";
 import { visibleLocationIds } from "@/lib/access";
-import { describeSeries } from "@/lib/series";
+import { describeEnd, describeSeries } from "@/lib/series";
 import { fmtDate, today } from "@/lib/format";
 import type { JobSeries } from "@/lib/types";
 
@@ -26,7 +26,7 @@ export default async function SeriesList() {
     <>
       <PageHeader title="Repeating jobs" subtitle="Edit a series once to change every future visit." action={<Link href="/jobs/new?repeat=w1" className="btn-primary">New repeating job</Link>} />
       {rows.length === 0 ? (
-        <Empty>No repeating jobs yet. On a new job, pick how often it repeats.</Empty>
+        <Empty>No repeating jobs yet. On a new job pick how often it repeats, or open a job and choose &quot;Make repeating&quot;.</Empty>
       ) : (
         <div className="space-y-2">
           {rows.map((r) => (
@@ -38,7 +38,8 @@ export default async function SeriesList() {
                 </div>
                 <div className="truncate text-xs text-slate-500">
                   {r.active ? (nextOf(r.id) ? `Next visit ${fmtDate(nextOf(r.id)!)}` : "No visits coming up") : "Stopped"}
-                  {r.endDate && r.active ? ` · ends ${fmtDate(r.endDate)}` : ""}
+                  {r.active && describeEnd(r, fmtDate) ? ` · ${describeEnd(r, fmtDate)}` : ""}
+                  {r.active && (r.pauses ?? []).some((p) => p.to >= today()) ? " · paused dates set" : ""}
                 </div>
               </div>
               <span className={`badge shrink-0 ${r.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>{r.active ? "active" : "stopped"}</span>

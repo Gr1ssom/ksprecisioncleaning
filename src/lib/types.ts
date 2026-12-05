@@ -146,7 +146,9 @@ export type BillingRun = { month: string; startedAt: string; invoices: number; b
 export type JobSeries = {
   id: string; locationId: string; serviceTypeId: string | null; userId: string | null;
   startTime: string; endTime: string | null; notes: string | null; tasks: { label: string; done: boolean }[];
-  pattern: "weekly" | "monthly"; everyWeeks: number; nth: number | null; startDate: string; endDate: string | null;
+  pattern: "daily" | "weekly" | "monthly" | "monthday"; everyWeeks: number; nth: number | null; startDate: string; endDate: string | null;
+  everyDays: number; everyMonths: number; daysOfWeek: number[] | null; monthDay: number | null; maxVisits: number | null;
+  pauses: { from: string; to: string }[];
   active: boolean; createdById: string | null; createdAt: string; updatedAt: string;
 };
 /** Extra Assignment columns from Phase 4 (kept apart so the base type stays as it was). */
