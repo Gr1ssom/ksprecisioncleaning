@@ -265,7 +265,10 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   private: `saveBoard` writes only the session's own row and nobody else (owner included) reads it, so it
   has **no `app_change` trigger on purpose**. The calendar shows the person's jobs (managers: jobs in scope);
   managers and the owner also see the week's money, invoices, leads and (owner) pay this week. Weather is
-  Open-Meteo (free, no key, `src/lib/weather.ts`).
+  Open-Meteo (free, no key, `src/lib/weather.ts`), the whole day 4am to midnight, for Sullivan, MO
+  (`HOME_PLACE`) unless the person picks another town. Two looks per person (`Board.theme`): "classic"
+  (the brand) or "halloween", a dark warm theme scoped to the page (`.theme-halloween` in `globals.css`
+  re-points the colour variables; nothing outside My day changes). Grids use container queries (`@container`).
 - **Leads** (`/leads`, managers, Clients section): `Lead` (NEW → CONTACTED → WALKTHROUGH → QUOTED → WON /
   LOST, closed never deleted, audited) from a manager, a public quote (`/get-quote` adds one, source
   WEB_QUOTE) or a post found online. "Make a quote" opens New quote with `?leadId`.

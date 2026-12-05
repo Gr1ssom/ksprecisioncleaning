@@ -113,3 +113,42 @@ summary::-webkit-details-marker { display: none; }
   /* Brand rule: a thin line, as on either side of KS in the logo. */
   .rule { @apply h-px flex-1 bg-slate-300; }
 }
+
+/*
+ * My day's optional Halloween look (a person's own choice, saved on their board). Scoped to the
+ * page: it re-points the same colour variables, so every slate/ink class follows. Dark warm
+ * browns, cream text, a red accent, orange for Halloween itself, blue rain.
+ */
+.theme-halloween {
+  --color-ink: #c8102e;
+  --color-paper: #ffffff;
+  --color-surface: #1b1311;
+  --color-slate-50: #120c0b;
+  --color-slate-100: #261b18;
+  --color-slate-200: #35261f;
+  --color-slate-300: #4b372f;
+  --color-slate-400: #7d675b;
+  --color-slate-500: #ab998c;
+  --color-slate-600: #cbbcaf;
+  --color-slate-700: #e1d5c9;
+  --color-slate-800: #efe6dc;
+  --color-slate-900: #f8f2ea;
+  color-scheme: dark;
+  color: var(--color-slate-900);
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(120, 60, 40, 0.35), transparent 60%),
+    linear-gradient(180deg, #2a1c17 0%, #160f0d 45%, #110b0a 100%);
+}
+.theme-halloween .myday-title { font-family: var(--font-serif); font-variant: small-caps; text-transform: none; letter-spacing: 0.02em; font-size: 1.35rem; font-weight: 700; color: var(--color-slate-900); }
+.theme-halloween .myday-greeting { font-variant: small-caps; font-weight: 700; color: #cbbcaf; letter-spacing: 0.02em; }
+.theme-halloween .myday-name { color: #e0283f; border-bottom: 1px solid #c8102e; }
+.theme-halloween .moon-dark { fill: #0d0908; stroke: #2a1f1b; }
+.theme-halloween .moon-lit { fill: #efe3c8; }
+.theme-halloween .rain-bar { background: #7cb6e8; }
+.theme-halloween .weather-now { background: rgba(200, 16, 46, 0.18); }
+.theme-halloween .countdown-halloween { border-left: 3px solid #f97316; }
+.theme-halloween .countdown-halloween .countdown-days { color: #fb923c; }
+.theme-halloween .countdown-tile { border-left-width: 3px; }
+.theme-halloween .due-late { border-color: #f97316; }
+.theme-halloween .due-late, .theme-halloween .due-late * { color: #fdba74; }
+.theme-halloween .card { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px rgba(0, 0, 0, 0.35); }

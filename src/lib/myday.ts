@@ -23,16 +23,22 @@ export type Board = {
   notes: string;
   /** Weekly earnings goal in dollars (owner and managers). */
   weekGoal: number;
-  /** Where the weather is for. */
+  /** Where the weather is for (null = the company's home town, Sullivan, MO). */
   place: { name: string; lat: number; lng: number } | null;
+  /** Look of the page: the app's black and white, or the dark Halloween theme. */
+  theme: "classic" | "halloween";
 };
+
+export const THEMES = ["classic", "halloween"] as const;
+/** Weather until someone picks another place: Sullivan, MO 63080. */
+export const HOME_PLACE = { name: "Sullivan, MO", lat: 38.2081, lng: -91.1604 };
 
 export const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"] as const;
 export const BOARD_MAX_BYTES = 400_000;
 
 export const emptyBoard = (): Board => ({
   todos: [], food: {}, water: {}, cup: 40, meds: {}, medT: { am: "08:00", pm: "21:00" }, showMeds: true,
-  countdowns: [], journal: {}, goals: {}, notes: "", weekGoal: 0, place: null,
+  countdowns: [], journal: {}, goals: {}, notes: "", weekGoal: 0, place: null, theme: "classic",
 });
 
 const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -80,8 +86,17 @@ export function cleanBoard(raw: unknown): Board {
   b.weekGoal = Math.max(0, Math.min(1_000_000, Math.round(Number(r.weekGoal) || 0)));
   const p = obj(r.place), lat = Number(p.lat), lng = Number(p.lng);
   b.place = str(p.name, 120).trim() && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && Number.isFinite(lat) && Number.isFinite(lng) ? { name: str(p.name, 120).trim(), lat, lng } : null;
+  b.theme = r.theme === "halloween" ? "halloween" : "classic";
   return b;
 }
+
+/** Days out of the last `n` (today included) on which `done(day)` holds, oldest first. */
+export function lastDays(today: string, n: number) {
+  return Array.from({ length: n }, (_, i) => addDay(today, i - n + 1));
+}
+
+/** Morning, afternoon or evening at an hour of the day (0–23). */
+export const partOfDay = (h: number) => (h < 12 ? "morning" : h < 17 ? "afternoon" : "evening");
 
 const DAY = 86_400_000;
 const utc = (d: string) => Date.parse(d + "T00:00:00Z");
