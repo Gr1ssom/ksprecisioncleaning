@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, MapPin, CalendarDays, Building2, BookOpen, TriangleAlert, Clock, Package,
-  BarChart3, Handshake, ReceiptText, FlaskConical, Banknote, BadgeDollarSign, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, Calculator, type LucideIcon,
+  BarChart3, Handshake, ReceiptText, FlaskConical, Banknote, BadgeDollarSign, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, Calculator, Sunrise, UserSearch, type LucideIcon,
 } from "lucide-react";
 import { atLeast, isField, type Role } from "./session";
 
@@ -10,6 +10,8 @@ export type NavLink = { href: string; label: string; icon: LucideIcon; min: Role
 export type NavItem = NavLink & { mobile?: boolean; tabs?: NavLink[] };
 
 const dashboard: NavItem = { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, min: "STAFF", mobile: true };
+const myday: NavLink = { href: "/my-day", label: "My day", icon: Sunrise, min: "STAFF" };
+const leadsTab: NavLink = { href: "/leads", label: "Leads", icon: UserSearch, min: "MANAGER" };
 const checkin: NavItem = { href: "/checkin", label: "Check in", icon: MapPin, min: "STAFF", mobile: true };
 const jobs: NavItem = { href: "/jobs", label: "Jobs", icon: CalendarDays, min: "STAFF", mobile: true };
 const schedule: NavLink = { href: "/jobs", label: "Schedule", icon: CalendarDays, min: "STAFF" };
@@ -33,12 +35,12 @@ const quotes: NavLink = { href: "/quotes", label: "Quotes", icon: Calculator, mi
 const expenses: NavLink = { href: "/expenses", label: "Expenses", icon: Banknote, min: "OWNER" };
 
 /** Staff and trainers work from a short flat list: the things they do on site. */
-const STAFF: NavItem[] = [dashboard, checkin, jobs, { ...locations, mobile: true }, sops, sds, training, issues, hours, timeoff, receipts, alerts, account];
+const STAFF: NavItem[] = [dashboard, myday, checkin, jobs, { ...locations, mobile: true }, sops, sds, training, issues, hours, timeoff, receipts, alerts, account];
 
 /** Managers and the owner: related pages share one sidebar entry and switch with tabs. */
 const LEAD: NavItem[] = [
-  dashboard, checkin, { ...jobs, tabs: [schedule, series, route] },
-  { ...clients, mobile: true, tabs: [clients, quotes, locations, sops, sds] },
+  { ...dashboard, tabs: [{ href: dashboard.href, label: dashboard.label, icon: dashboard.icon, min: dashboard.min }, myday] }, checkin, { ...jobs, tabs: [schedule, series, route] },
+  { ...clients, mobile: true, tabs: [clients, leadsTab, quotes, locations, sops, sds] },
   { ...hours, tabs: [hours, requests, timeoff, payroll, rates] },
   { href: "/invoices", label: "Invoices", icon: Receipt, min: "MANAGER" },
   {

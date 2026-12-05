@@ -53,6 +53,13 @@ export async function requestWebQuote(form: FormData) {
     lines: priced.lines, perVisit: priced.perVisit, oneTime: priced.oneTime, minutes: priced.minutes,
     note: note ? `From the customer: ${note}` : null,
   }).select("id").single(), "save quote request") as { id: string };
+  // Also on the Leads list, so every prospect is followed up in one place. Best effort.
+  const lead = await sb.from("Lead").insert({
+    name: name.slice(0, 160), contact: [phone, email].filter(Boolean).join(" · ") || null, area: address,
+    service: svc.name, quote: priced.perVisit, source: "WEB_QUOTE", quoteId: row.id, status: "QUOTED",
+    followUp: new Date().toISOString().slice(0, 10), notes: note ? `From the customer: ${note}` : null,
+  });
+  if (lead.error) console.error("Web quote lead:", lead.error.message);
   await notify(await leads("both"), {
     kind: "request", title: `New quote request: ${name}`,
     body: `${svc.name}, ${home.value.bedrooms} bed / ${home.value.fullBaths} bath, ${home.value.sqft.toLocaleString("en-US")} sq ft. Shown $${range.low}–$${range.high}. Check it and send.`,

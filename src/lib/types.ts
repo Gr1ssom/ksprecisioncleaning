@@ -226,3 +226,14 @@ export type Quote = {
   createdById: string | null; createdAt: string; sentAt: string | null; answeredAt: string | null; answerNote: string | null;
   source?: "STAFF" | "WEB";
 };
+
+export type Lead = {
+  id: string; name: string; contact: string | null; area: string | null; service: string | null; quote: number | null;
+  followUp: string | null; status: "NEW" | "CONTACTED" | "WALKTHROUGH" | "QUOTED" | "WON" | "LOST"; notes: string | null;
+  source: "MANUAL" | "SCAN" | "WEB_QUOTE"; url: string | null; quoteId: string | null; clientId: string | null;
+  createdById: string | null; createdAt: string; updatedAt: string; closedAt: string | null;
+};
+export type LeadFind = {
+  id: string; url: string; title: string; snippet: string | null; site: string | null; kind: "RESIDENTIAL" | "COMMERCIAL";
+  posted: string | null; area: string | null; status: "NEW" | "SAVED" | "DISMISSED"; leadId: string | null; foundAt: string; decidedAt: string | null;
+};

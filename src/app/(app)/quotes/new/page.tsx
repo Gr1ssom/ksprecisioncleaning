@@ -10,7 +10,7 @@ import { calcProps } from "../calcProps";
 export const dynamic = "force-dynamic";
 
 /** New quote. Opened plain, from a client request (?requestId), a location (?clientId&locationId) or to redo a quote (?from). */
-export default async function NewQuote({ searchParams }: { searchParams: Promise<{ requestId?: string; clientId?: string; locationId?: string; from?: string; error?: string }> }) {
+export default async function NewQuote({ searchParams }: { searchParams: Promise<{ leadId?: string; requestId?: string; clientId?: string; locationId?: string; from?: string; error?: string }> }) {
   const me = await requireUser("MANAGER");
   const sp = await searchParams;
   const props = await calcProps(me);
@@ -29,6 +29,14 @@ export default async function NewQuote({ searchParams }: { searchParams: Promise
   } else if (sp.requestId) {
     const r = must(await admin().from("ClientRequest").select("clientId, locationId, serviceTypeId, repeat").eq("id", sp.requestId).maybeSingle(), "request") as { clientId: string; locationId: string | null; serviceTypeId: string | null; repeat: string } | null;
     if (r && (await canOpenClient(me, r.clientId))) d = { requestId: sp.requestId, clientId: r.clientId, locationId: r.locationId ?? undefined, serviceTypeId: r.serviceTypeId ?? undefined, frequency: r.repeat === "md" ? "m" : r.repeat };
+  } else if (sp.leadId) {
+    // A lead from the Leads list: start a prospect quote with their name and contact.
+    const l = must(await admin().from("Lead").select("name, contact, area, clientId").eq("id", sp.leadId).maybeSingle(), "lead") as { name: string; contact: string | null; area: string | null; clientId: string | null } | null;
+    if (l && l.clientId && (await canOpenClient(me, l.clientId))) d = { clientId: l.clientId };
+    else if (l) {
+      const parts = (l.contact ?? "").split(/[·,;]/).map((x) => x.trim());
+      d = { prospectName: l.name, prospectEmail: parts.find((x) => x.includes("@")), prospectPhone: parts.find((x) => /\d{3}.*\d{4}/.test(x) && !x.includes("@")), address: l.area ?? undefined };
+    }
   } else if (sp.clientId && (await canOpenClient(me, sp.clientId))) {
     d = { clientId: sp.clientId, locationId: sp.locationId };
   }

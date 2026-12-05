@@ -1,15 +1,17 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { admin, must } from "@/lib/supabase/server";
 import { leads, notify } from "@/lib/notify";
 import { getRules, getSetting, setSettings } from "@/lib/settings";
 import { topUpSeries } from "@/lib/seriesJobs";
+import { getLeadScan, runLeadScan } from "@/lib/leadScan";
 import { reorderCheck } from "@/lib/purchasing";
 import { fromLocalInput, localDate, today } from "@/lib/format";
 import { createMonthlyDrafts, syncWavePaid } from "@/lib/billingRun";
 import type { Assignment, Shift } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 /**
  * Called by the database every 5 minutes (pg_cron, see the Phase 2 migration) with a key only the
@@ -74,6 +76,9 @@ export async function POST(req: Request) {
     await setSettings({ dailyPlanRun: day });
     try { series = await topUpSeries(); } catch (e) { errors.push(`Topping up repeating jobs failed: ${(e as Error).message}`); }
     reorder = await reorderCheck();
+    // The lead scan searches the web for a minute or two: it runs after this reply and never throws.
+    const scan = await getLeadScan();
+    if (scan.enabled && scan.areas.length) after(async () => { await runLeadScan(); });
   }
   // Thrown after the alerts went out, so the error lands on Activity without blocking them.
   if (errors.length) throw new Error(errors.join(" "));
