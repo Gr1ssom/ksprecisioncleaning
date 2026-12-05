@@ -61,7 +61,7 @@ export function Nav({ role, name, logout, unread = 0 }: { role: Role; name: stri
         <div className="grid grid-cols-5">
           {tabs.map((i) => (
             <Link key={i.href} href={i.href} className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wider ${itemActive(path, i) ? "text-slate-900" : "text-slate-400"}`}>
-              <i.icon className="h-6 w-6" strokeWidth={itemActive(path, i) ? 2.25 : 1.75} />{i.label}
+              <i.icon className="h-6 w-6" strokeWidth={itemActive(path, i) ? 2.25 : 1.75} />{("short" in i && i.short) || i.label}
             </Link>
           ))}
           <button onClick={() => setMore((m) => !m)} aria-expanded={more}

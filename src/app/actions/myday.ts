@@ -8,7 +8,7 @@ import { audit, diff } from "@/lib/audit";
 import { setSettings } from "@/lib/settings";
 import { findPlace } from "@/lib/weather";
 import { getLeadScan, runLeadScan } from "@/lib/leadScan";
-import { BOARD_MAX_BYTES, LEAD_STATUSES, cleanAreas, cleanBoard, cleanRadius, cleanLink, leadOpen } from "@/lib/myday";
+import { BOARD_MAX_BYTES, LEAD_STATUSES, cleanLook, cleanAreas, cleanBoard, cleanRadius, cleanLink, leadOpen } from "@/lib/myday";
 import type { Lead, LeadFind } from "@/lib/types";
 
 // ---------- My day (each person's own board) ----------
@@ -30,6 +30,15 @@ export async function findWeatherPlace(name: string): Promise<{ place: { name: s
   await requireUser();
   const place = await findPlace(String(name ?? ""));
   return place ? { place } : { error: "Couldn't find that place. Try a town and state, like Springfield, MO." };
+}
+
+/** The signed-in person's look for the whole app (classic or Halloween). Their own row only. */
+export async function setLook(look: string): Promise<{ ok: true } | { error: string }> {
+  const me = await requireUser();
+  const { error } = await admin().from("User").update({ look: cleanLook(look) }).eq("id", me.id);
+  if (error) { console.error("setLook:", error.message); return { error: "Couldn't change the look just now. Try again in a moment." }; }
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 // ---------- Leads (prospective clients) ----------

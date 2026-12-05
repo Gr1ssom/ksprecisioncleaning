@@ -159,7 +159,7 @@ export async function saveJobTemplate(form: FormData) {
   });
   must(await sb.from("Location").update({ jobTemplate: tpl }).eq("id", id), "save job template");
   const ch = diff((parseTemplate(prev.jobTemplate) ?? {}) as Record<string, unknown>, (tpl ?? {}) as Record<string, unknown>);
-  await audit(me, "location.template", "Location", id, `${tpl ? "Saved" : "Cleared"} the job template for ${prev.name}`, ch);
+  await audit(me, "location.template", "Location", id, `${tpl ? "Saved" : "Cleared"} the work order template for ${prev.name}`, ch);
   revalidatePath(`/locations/${id}`);
   redirect(`/locations/${id}?saved=template`);
 }

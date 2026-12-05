@@ -7,7 +7,7 @@ import type { AppError, AuditEntry, Profile } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const AREAS: [string, string][] = [["", "Everything"], ["TimeEntry", "Hours"], ["User", "Team"], ["Client", "Prices"], ["Invoice", "Invoices"], ["Supply", "Stock"], ["Location", "Locations"], ["Sop", "SOPs"], ["Assignment", "Jobs"], ["ServiceType", "Services"]];
+const AREAS: [string, string][] = [["", "Everything"], ["TimeEntry", "Hours"], ["User", "Team"], ["Client", "Prices"], ["Invoice", "Invoices"], ["Supply", "Stock"], ["Location", "Locations"], ["Sop", "SOPs"], ["Assignment", "Work orders"], ["ServiceType", "Services"]];
 
 const show = (v: unknown) =>
   v === null || v === undefined || v === "" ? "—"

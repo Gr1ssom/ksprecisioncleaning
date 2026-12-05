@@ -139,7 +139,7 @@ export function clashes(job: Sched, p: {
   }
   const mine = jobSpan(job);
   const overlap = p.otherJobs.find((o) => o.id !== job.id && o.date === job.date && (() => { const s = jobSpan(o); return s.start < mine.end && mine.start < s.end; })());
-  if (overlap) out.push(`${first} already has a job at ${overlap.startTime} that overlaps.`);
+  if (overlap) out.push(`${first} already has a work order at ${overlap.startTime} that overlaps.`);
   const projected = p.weekHours + jobHours(job);
   if (projected > p.overtimeHours) out.push(`${first} would reach about ${Math.round(projected)} h that week (overtime after ${p.overtimeHours}).`);
   return out;

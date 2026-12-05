@@ -115,19 +115,26 @@ summary::-webkit-details-marker { display: none; }
 }
 
 /*
- * My day's optional Halloween look (a person's own choice, saved on their board). Scoped to the
- * page: it re-points the same colour variables, so every slate/ink class follows. Dark warm
- * browns, cream text, a red accent, orange for Halloween itself, blue rain.
+ * The Halloween look: a per-person choice (User.look) for the whole app. The app layout puts
+ * .theme-halloween on its wrapper; it re-points the same colour variables, so every slate, ink,
+ * brand and surface class follows. Dark warm browns, cream text, a light red accent (ink) with dark
+ * text on it, orange for Halloween itself, blue rain. Text pairs meet WCAG AA (4.5:1) on surfaces.
  */
 .theme-halloween {
-  --color-ink: #c8102e;
-  --color-paper: #ffffff;
+  --color-ink: #f25c6a;
+  --color-paper: #140d0b;
   --color-surface: #1b1311;
+  --color-brand-50: #261b18;
+  --color-brand-100: #35261f;
+  --color-brand-500: #f58a94;
+  --color-brand-600: #f25c6a;
+  --color-brand-700: #f7a1a9;
+  --color-brand-900: #fbd0d4;
   --color-slate-50: #120c0b;
   --color-slate-100: #261b18;
   --color-slate-200: #35261f;
   --color-slate-300: #4b372f;
-  --color-slate-400: #7d675b;
+  --color-slate-400: #8a7466;
   --color-slate-500: #ab998c;
   --color-slate-600: #cbbcaf;
   --color-slate-700: #e1d5c9;
@@ -136,19 +143,46 @@ summary::-webkit-details-marker { display: none; }
   color-scheme: dark;
   color: var(--color-slate-900);
   background:
-    radial-gradient(ellipse at 20% 0%, rgba(120, 60, 40, 0.35), transparent 60%),
-    linear-gradient(180deg, #2a1c17 0%, #160f0d 45%, #110b0a 100%);
+    radial-gradient(ellipse 120% 60rem at 20% 0%, rgba(120, 60, 40, 0.35), transparent 70%),
+    #110b0a;
 }
+/* Bare red / green / amber figures (stats, money) lighten to stay readable on the dark browns;
+   tinted chips (bg-*-50/100 with -700/-800 text) are untouched. */
+.theme-halloween .text-red-600 { color: #ff8a8a; }
+.theme-halloween .text-emerald-600 { color: #5fd3a2; }
+.theme-halloween .text-amber-600 { color: #fbbf5c; }
+/* Behind the page (overscroll on phones) matches the theme too. */
+body:has(.theme-halloween) { background: #110b0a; }
 .theme-halloween .myday-title { font-family: var(--font-serif); font-variant: small-caps; text-transform: none; letter-spacing: 0.02em; font-size: 1.35rem; font-weight: 700; color: var(--color-slate-900); }
 .theme-halloween .myday-greeting { font-variant: small-caps; font-weight: 700; color: #cbbcaf; letter-spacing: 0.02em; }
-.theme-halloween .myday-name { color: #e0283f; border-bottom: 1px solid #c8102e; }
+.theme-halloween .myday-name { color: #f25c6a; border-bottom: 1px solid #f25c6a; }
 .theme-halloween .moon-dark { fill: #0d0908; stroke: #2a1f1b; }
 .theme-halloween .moon-lit { fill: #efe3c8; }
 .theme-halloween .rain-bar { background: #7cb6e8; }
-.theme-halloween .weather-now { background: rgba(200, 16, 46, 0.18); }
+.theme-halloween .weather-now { background: rgba(242, 92, 106, 0.16); }
 .theme-halloween .countdown-halloween { border-left: 3px solid #f97316; }
 .theme-halloween .countdown-halloween .countdown-days { color: #fb923c; }
 .theme-halloween .countdown-tile { border-left-width: 3px; }
 .theme-halloween .due-late { border-color: #f97316; }
 .theme-halloween .due-late, .theme-halloween .due-late * { color: #fdba74; }
 .theme-halloween .card { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px rgba(0, 0, 0, 0.35); }
+
+/*
+ * My day's water tumblers: water rises with a springy ease, a wave rolls across the top, bubbles
+ * float up and a drop falls in when the level goes up. Still for people who ask for less motion.
+ */
+.water-glass { clip-path: polygon(4% 2.3%, 96% 2.3%, 86% 97.7%, 14% 97.7%); background: color-mix(in srgb, var(--color-slate-200) 45%, transparent); }
+.water-fill { background: linear-gradient(180deg, #8fd0f7 0%, #4ea6e3 55%, #2f82c9 100%); transition: height 650ms cubic-bezier(0.34, 1.45, 0.64, 1); }
+.water-wave { position: absolute; left: 0; top: -7px; width: 200%; height: 8px; fill: #8fd0f7; animation: water-wave 2.2s linear infinite; }
+.water-wave-back { top: -9px; fill: #bfe5fb; opacity: 0.55; animation-duration: 3.4s; animation-direction: reverse; z-index: -1; }
+.water-bubble { position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 9999px; background: rgba(255, 255, 255, 0.75); opacity: 0; animation: water-bubble 2.6s ease-in infinite; }
+.water-tick { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--color-slate-300); pointer-events: none; }
+.water-drop { position: absolute; left: 50%; top: -4%; width: 9px; height: 12px; margin-left: -4.5px; background: #4ea6e3; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; animation: water-drop 480ms cubic-bezier(0.55, 0, 1, 0.45) forwards; }
+@keyframes water-wave { to { transform: translateX(-50%); } }
+@keyframes water-bubble { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 0.9; } 100% { transform: translateY(-110px) scale(1); opacity: 0; } }
+@keyframes water-drop { 0% { top: -4%; opacity: 1; } 90% { opacity: 1; } 100% { top: calc(var(--to) - 2%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .water-fill { transition: none; }
+  .water-wave, .water-bubble, .water-drop { animation: none; }
+  .water-bubble, .water-drop { display: none; }
+}

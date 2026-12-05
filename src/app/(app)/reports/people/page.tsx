@@ -50,7 +50,7 @@ export default async function People({ searchParams }: { searchParams: Promise<{
           <thead>
             <tr>
               <th>Person</th><th className="text-right">Hours</th><th className="text-right">Overtime</th><th className="text-right">Pay</th>
-              <th className="text-right">Jobs</th><th className="text-right">On time</th><th className="text-right">Room time vs usual</th>
+              <th className="text-right">Work orders</th><th className="text-right">On time</th><th className="text-right">Room time vs usual</th>
               <th className="text-right">Issues reported</th><th className="text-right">Quality</th><th className="text-right">Client rating</th>
             </tr>
           </thead>

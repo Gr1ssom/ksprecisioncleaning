@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   const { count } = await admin().from("Notification").select("id", { count: "exact", head: true }).eq("userId", user.id).is("readAt", null);
   return (
-    <div className="min-h-screen">
+    <div data-look className={user.look === "halloween" ? "theme-halloween min-h-screen" : "min-h-screen"}>
       <LiveRefresh />
       <Nav role={user.role} name={user.name} logout={logout} unread={count ?? 0} />
       <SyncBadge userId={user.id} />

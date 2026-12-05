@@ -16,7 +16,7 @@ export function EmployeeActions({ id, name, active, isSelf }: { id: string; name
           <Power className="h-4 w-4" />{active ? "Turn off login" : "Turn login back on"}
         </button>
         <button type="button" disabled={pending} className="btn-secondary text-red-600"
-          onClick={() => { if (confirm(`Remove ${name}? If they have work history, their login is turned off instead so hours and jobs are kept.`)) run(() => removeUser(id)); }}>
+          onClick={() => { if (confirm(`Remove ${name}? If they have work history, their login is turned off instead so hours and work orders are kept.`)) run(() => removeUser(id)); }}>
           <Trash2 className="h-4 w-4" />Remove
         </button>
       </div>

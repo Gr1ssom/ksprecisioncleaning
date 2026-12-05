@@ -67,7 +67,7 @@ export function EmployeeForm({ emp, roles, showPay, lockRole, scope }: { emp?: E
               </label>
             ))}
           </div>
-          <p className="mt-1 text-xs text-slate-500">Leave everything unticked for no limit. Managers and trainers see only what is ticked. Staff can only be given, or claim, jobs at ticked places. Owners are never limited.</p>
+          <p className="mt-1 text-xs text-slate-500">Leave everything unticked for no limit. Managers and trainers see only what is ticked. Staff can only be given, or claim, work orders at ticked places. Owners are never limited.</p>
         </fieldset>
       )}
 

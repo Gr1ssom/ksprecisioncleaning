@@ -51,7 +51,7 @@ export function Briefing({ sops, rooms, firstVisit, pending, onAck }: BriefingDa
         </div>
       )}
 
-      <button type="button" disabled={pending} className="btn-primary mt-4 w-full sm:w-auto" onClick={onAck}>I&apos;ve read these, start the job</button>
+      <button type="button" disabled={pending} className="btn-primary mt-4 w-full sm:w-auto" onClick={onAck}>I&apos;ve read these, start the work order</button>
     </section>
   );
 }

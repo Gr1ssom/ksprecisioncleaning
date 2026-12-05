@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { admin, must } from "@/lib/supabase/server";
 import { localDate } from "@/lib/format";
-import { HOME_PLACE, addDay, cleanBoard } from "@/lib/myday";
+import { HOME_PLACE, addDay, cleanBoard, cleanLook } from "@/lib/myday";
 import { getWeather } from "@/lib/weather";
 import { visibleClientIds, visibleLocationIds } from "@/lib/access";
 import { rateBook } from "@/lib/pricing";
@@ -88,7 +88,7 @@ export default async function MyDayPage() {
   // Today's weather from 4am through midnight (the strip marks the current hour itself).
   const dayHours = weather?.hours.filter((h) => h.t >= `${today}T04:00` && h.t <= `${addDay(today, 1)}T00:00`) ?? [];
   return (
-    <MyDay initial={board} today={today} jobs={jobs} work={work} owner={owner} firstName={me.name.split(" ")[0]}
+    <MyDay initial={board} today={today} jobs={jobs} work={work} owner={owner} look={cleanLook(me.look)} firstName={me.name.split(" ")[0]}
       placeName={(board.place ?? HOME_PLACE).name} weather={weather ? { ...weather, hours: dayHours } : null} />
   );
 }

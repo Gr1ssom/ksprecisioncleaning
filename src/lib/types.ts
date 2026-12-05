@@ -11,6 +11,8 @@ export type Profile = {
   payType: PayType;
   /** First day of work (hiring paperwork deadlines count from it). */
   startDate: string | null;
+  /** The app's look for this person (classic black and white, or the dark Halloween theme). */
+  look?: "classic" | "halloween";
 };
 export type PayType = "W2" | "1099";
 export type Client = {

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "KS Precision Cleaning LLC",
     short_name: "KS Precision",
-    description: "Check-ins, jobs, room maps and SOPs for the KS Precision Cleaning team.",
+    description: "Check-ins, work orders, room maps and SOPs for the KS Precision Cleaning team.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",
@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Check in", url: "/checkin", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
-      { name: "My jobs", url: "/jobs", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+      { name: "My work orders", url: "/jobs", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }

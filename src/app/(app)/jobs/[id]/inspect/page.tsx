@@ -38,9 +38,9 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
     <>
       <PageHeader title={`Inspect: ${a.location.name}`}
         subtitle={`${a.serviceType?.name ?? "Clean"} · ${fmtDate(a.date)} · cleaned by ${a.user?.name ?? "nobody assigned"}`}
-        action={<Link href={`/jobs/${a.id}`} className="btn-secondary">Back to job</Link>} />
+        action={<Link href={`/jobs/${a.id}`} className="btn-secondary">Back to work order</Link>} />
       {sp.error && <div className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{sp.error}</div>}
-      {a.status !== "COMPLETED" && <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">This job isn&apos;t checked out yet. You can still score rooms; the cleaner may still be working.</div>}
+      {a.status !== "COMPLETED" && <div className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">This work order isn&apos;t checked out yet. You can still score rooms; the cleaner may still be working.</div>}
       {insp?.completedAt && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Finished. Score {insp.score}. You can change room scores and finish again.</div>}
       {plans.length === 0 ? (
         <p className="muted">No floor plan here yet. <Link className="underline" href={`/locations/${a.locationId}`}>Trace one on the location</Link> to inspect room by room.</p>
@@ -64,7 +64,7 @@ export default async function InspectPage({ params, searchParams }: { params: Pr
           {fails.length > 0 && (
             <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
               <legend className="label px-1">Re-clean for {fails.length} failed room{fails.length === 1 ? "" : "s"}</legend>
-              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="followUp" value="yes" defaultChecked />Book a free re-clean job</label>
+              <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="followUp" value="yes" defaultChecked />Book a free re-clean work order</label>
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="text-sm"><span className="label">Date</span><input type="date" name="followUpDate" defaultValue={today(1)} className="input" /></label>
                 <label className="text-sm"><span className="label">Start</span><input type="time" name="followUpStart" defaultValue={a.startTime} className="input" /></label>

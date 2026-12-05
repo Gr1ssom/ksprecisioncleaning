@@ -71,7 +71,7 @@ export default async function Requests({ searchParams }: { searchParams: Promise
                   <div>
                     <div><b>{o.user.name}</b> · {range(o)}</div>
                     <div className="text-xs text-slate-500">{o.reason ?? "No reason given"} · asked {fmtDateTime(o.createdAt)}</div>
-                    {jobsDuring(o) > 0 && <div className="mt-1 text-xs font-semibold text-amber-600">Has {jobsDuring(o)} job{jobsDuring(o) === 1 ? "" : "s"} on those days: reassign them if you approve.</div>}
+                    {jobsDuring(o) > 0 && <div className="mt-1 text-xs font-semibold text-amber-600">Has {jobsDuring(o)} work order{jobsDuring(o) === 1 ? "" : "s"} on those days: reassign them if you approve.</div>}
                   </div>
                   <span className="flex gap-2">
                     <form action={decideTimeOff.bind(null, o.id, true)}><button className="btn-success">Approve</button></form>

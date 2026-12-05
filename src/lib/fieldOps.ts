@@ -38,7 +38,7 @@ export type FieldOp =
 /** Load a job the person may work on: their own, or (managers) any job at a location they manage. */
 export async function jobFor(user: Profile, assignmentId: string) {
   const a = must(await admin().from("Assignment").select("*, location:Location(*)").eq("id", assignmentId).single(), "job") as Assignment & { location: Location };
-  if (!(await canWorkJob(user, a))) throw new FieldError("This job isn't assigned to you. Ask your manager.");
+  if (!(await canWorkJob(user, a))) throw new FieldError("This work order isn't assigned to you. Ask your manager.");
   return a;
 }
 
@@ -75,7 +75,7 @@ async function roomGate(a: Assignment & { location: Location }, userId: string, 
   if (a.userId !== userId) return;
   const sb = admin();
   const done = must(await sb.from("JobBriefing").select("id").match({ assignmentId: a.id, userId }).maybeSingle(), "briefing");
-  if (!done && needsBriefing({ acked: false, ...(await jobBriefing(a, a.location.clientId, userId)) })) throw new FieldError("Read and acknowledge what's new for this job first.");
+  if (!done && needsBriefing({ acked: false, ...(await jobBriefing(a, a.location.clientId, userId)) })) throw new FieldError("Read and acknowledge what's new for this work order first.");
   const fresh = await unackedRoomTasks(roomId, a.serviceTypeId, userId);
   if (!fresh.length) return;
   if (!ack) throw new FieldError("This room has tasks you haven't seen yet. Open the room and acknowledge them first.");
@@ -105,7 +105,7 @@ export async function runFieldOp(user: Profile, f: FieldOp, atIso: string) {
     case "checkIn":
     case "checkOut": {
       const a = await jobFor(user, f.assignmentId);
-      if (f.op === "checkIn" && a.status === "CANCELLED") throw new FieldError("This job was cancelled.");
+      if (f.op === "checkIn" && a.status === "CANCELLED") throw new FieldError("This work order was cancelled.");
       const fence = fenceCheck(f.geo, a.location);
       must(await sb.rpc(f.op === "checkIn" ? "site_check_in" : "site_check_out", {
         p_assignment: a.id, p_user: user.id, p_lat: f.geo.lat, p_lng: f.geo.lng, p_acc: f.geo.acc,
@@ -155,7 +155,7 @@ export async function runFieldOp(user: Profile, f: FieldOp, atIso: string) {
       if (!body) throw new FieldError("Write the note first.");
       // The room must be on this job's floor plan.
       const room = must(await sb.from("Room").select("id, layout:Layout!inner(locationId)").eq("id", f.roomId).maybeSingle(), "room") as unknown as { id: string; layout: { locationId: string } } | null;
-      if (!room || room.layout.locationId !== a.locationId) throw new FieldError("That room isn't on this job's floor plan. Refresh the page.");
+      if (!room || room.layout.locationId !== a.locationId) throw new FieldError("That room isn't on this work order's floor plan. Refresh the page.");
       const row = { roomId: room.id, assignmentId: a.id, userId: user.id, body, createdAt: atIso, ...(f.id ? { id: f.id } : {}) };
       must(await sb.from("RoomNote").upsert(row, { onConflict: "id", ignoreDuplicates: true }), "save room note");
       return {};

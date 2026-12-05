@@ -51,7 +51,7 @@ export function JobForm({ locations, staff, serviceTypes, job, series, defaults,
             onChange={(e) => { setLocationId(e.target.value); if (!src) setV(fill(e.target.value)); }}>
             {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
-          {fromTemplate && <p className="mt-1 text-xs text-slate-500">Filled in from this location&apos;s job template.</p>}
+          {fromTemplate && <p className="mt-1 text-xs text-slate-500">Filled in from this location&apos;s work order template.</p>}
         </div>
         <div>
           <label className="label" htmlFor="jf-svc">Service</label>
@@ -76,7 +76,7 @@ export function JobForm({ locations, staff, serviceTypes, job, series, defaults,
         </div>
       </div>
       <div>
-        <label className="label" htmlFor="jf-tasks">Job checklist (one per line)</label>
+        <label className="label" htmlFor="jf-tasks">Work order checklist (one per line)</label>
         <textarea id="jf-tasks" name="tasks" rows={4} className="input" placeholder={"Room tasks come from the floor plan.\nAdd anything extra for this visit here."}
           value={v.tasks} onChange={set("tasks")} />
       </div>
@@ -91,7 +91,7 @@ export function JobForm({ locations, staff, serviceTypes, job, series, defaults,
           onChoice={setRepeat} />
       )}
       {job && !job.seriesId && repeat !== "once" && (
-        <p className="text-sm text-slate-600">This job becomes the first visit of the series; the rest are added to the schedule.</p>
+        <p className="text-sm text-slate-600">This work order becomes the first visit of the series; the rest are added to the schedule.</p>
       )}
       <div className="flex flex-wrap gap-2">
         <button className="btn-primary">{job ? (repeat !== "once" && !job.seriesId ? "Save and repeat" : "Save") : series ? "Save" : "Create"}</button>

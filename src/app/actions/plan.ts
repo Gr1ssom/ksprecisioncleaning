@@ -8,16 +8,25 @@ import { notify } from "@/lib/notify";
 import { fmtDate, today } from "@/lib/format";
 import { locationManageable, scopeOf } from "@/lib/access";
 import { locationInScope } from "@/lib/scopeRules";
-import { cleanPauses, describeEnd, describeSeries, parseRepeat, seriesDates } from "@/lib/series";
+import { cleanPauses, describeEnd, describeSeries, parseRepeat, patternFromChoice, seriesDates } from "@/lib/series";
 import { replanSeries, topUpSeries } from "@/lib/seriesJobs";
 import { reorderCheck } from "@/lib/purchasing";
+import { movedEnd, rescheduleProblem } from "@/lib/reschedule";
 import { trainingProblem } from "@/lib/training";
 import type { Assignment, JobSeries, Profile, PurchaseOrder } from "@/lib/types";
 import type { Role } from "@/lib/session";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
 const lines = (v: string | null) => (v ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
-const back = (path: string, error?: string) => { revalidatePath("/", "layout"); redirect(error ? `${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}` : path); };
+/** Redirect, adding ?error=… before any #anchor so the page still scrolls to it. */
+const back = (path: string, error?: string) => {
+  revalidatePath("/", "layout");
+  if (!error) redirect(path);
+  const [p, hash] = path.split("#");
+  redirect(`${p}${p.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}${hash ? `#${hash}` : ""}`);
+};
+/** Add a query flag to a path that may end in #anchor. */
+const withFlag = (path: string, flag: string) => { const [p, hash] = path.split("#"); return `${p}${p.includes("?") ? "&" : "?"}${flag}${hash ? `#${hash}` : ""}`; };
 
 /** Is this person allowed to work at this location (their scope)? Null person = open shift. */
 async function personFits(userId: string | null, locationId: string) {
@@ -42,7 +51,9 @@ export async function saveSeries(form: FormData) {
   // Saving an existing one-off job with "Repeats" set: it becomes the series' first visit.
   const fromJobId = id ? null : s(form, "id");
   const startDate = String(form.get("date") ?? form.get("startDate") ?? "");
-  const errorTo = id ? `/jobs/series/${id}` : fromJobId ? `/jobs/${fromJobId}/edit` : "/jobs/new";
+  // The client page's quick "how often" form comes back to that client, not the job screens.
+  const returnTo = s(form, "returnTo")?.startsWith("/clients") ? s(form, "returnTo")! : null;
+  const errorTo = returnTo ?? (id ? `/jobs/series/${id}` : fromJobId ? `/jobs/${fromJobId}/edit` : "/jobs/new");
   const parsed = parseRepeat({ get: (k) => s(form, k), getAll: (k) => form.getAll(k).map(String) }, startDate);
   if (!parsed.ok) return back(errorTo, parsed.error);
   if (!parsed.value) return back(errorTo, "Pick how often it repeats.");
@@ -71,10 +82,10 @@ export async function saveSeries(form: FormData) {
       .some((k) => JSON.stringify((prev as unknown as Record<string, unknown>)[k] ?? null) !== JSON.stringify((data as unknown as Record<string, unknown>)[k] ?? null))
       || JSON.stringify(prev.daysOfWeek ?? null) !== JSON.stringify(data.daysOfWeek ?? null);
     if (prev.userId !== data.userId) {
-      await notify([data.userId], { kind: "job", title: `New repeating job: ${loc.name}`, body: how, url: "/jobs" });
-      await notify([prev.userId], { kind: "job", title: `Repeating job moved to someone else: ${loc.name}`, body: describeSeries(prev), url: "/jobs" });
+      await notify([data.userId], { kind: "job", title: `New repeating work order: ${loc.name}`, body: how, url: "/jobs" });
+      await notify([prev.userId], { kind: "job", title: `Repeating work order moved to someone else: ${loc.name}`, body: describeSeries(prev), url: "/jobs" });
     } else if (ruleChanged) {
-      await notify([data.userId], { kind: "job", title: `Repeating job changed: ${loc.name}`, body: `Now ${how}${until ? `, ${until}` : ""}.`, url: "/jobs" });
+      await notify([data.userId], { kind: "job", title: `Repeating work order changed: ${loc.name}`, body: `Now ${how}${until ? `, ${until}` : ""}.`, url: "/jobs" });
     }
     return back(`/jobs/series/${id}?saved=1`);
   }
@@ -84,9 +95,9 @@ export async function saveSeries(form: FormData) {
   let job: JobRow | null = null;
   if (fromJobId) {
     job = must(await sb.from("Assignment").select("id, locationId, date, status, tasks, userId, seriesId").eq("id", fromJobId).single(), "job") as JobRow;
-    if (!(await locationManageable(me, job.locationId))) return back(errorTo, "That job is outside the clients and locations you manage.");
-    if (job.seriesId) return back(`/jobs/${fromJobId}`, "This job already repeats. Edit its series instead.");
-    if (job.status === "CANCELLED" || job.status === "MISSED") return back(errorTo, "A cancelled or missed job can't start a series. Make a new repeating job instead.");
+    if (!(await locationManageable(me, job.locationId))) return back(errorTo, "That work order is outside the clients and locations you manage.");
+    if (job.seriesId) return back(`/jobs/${fromJobId}`, "This work order already repeats. Edit its series instead.");
+    if (job.status === "CANCELLED" || job.status === "MISSED") return back(errorTo, "A cancelled or missed work order can't start a series. Make a new repeating work order instead.");
   }
   const row = must(await sb.from("JobSeries").insert({ ...data, createdById: me.id }).select("*").single(), "create series") as JobSeries;
   if (job) {
@@ -100,16 +111,44 @@ export async function saveSeries(form: FormData) {
     }).eq("id", job.id), "link job to series");
   }
   const added = await topUpSeries([row.id]);
-  await audit(me, "series.create", "JobSeries", row.id, `${job ? "Made a job repeat" : "New series"} at ${loc.name}: ${how}, from ${fmtDate(startDate)}${until ? `, ${until}` : ""} (${added} visits made ahead)`);
+  await audit(me, "series.create", "JobSeries", row.id, `${job ? "Made a work order repeat" : "New series"} at ${loc.name}: ${how}, from ${fmtDate(startDate)}${until ? `, ${until}` : ""} (${added} visits made ahead)`);
   const firstUrl = job ? `/jobs/${job.id}` : "/jobs";
-  if (data.userId) await notify([data.userId], { kind: "job", title: `New repeating job: ${loc.name}`, body: `${how}, from ${fmtDate(startDate)}${until ? `, ${until}` : ""}.`, url: firstUrl });
+  if (data.userId) await notify([data.userId], { kind: "job", title: `New repeating work order: ${loc.name}`, body: `${how}, from ${fmtDate(startDate)}${until ? `, ${until}` : ""}.`, url: firstUrl });
   else {
     const field = must(await sb.from("User").select("id, role").eq("active", true).in("role", ["STAFF", "TRAINER"]), "staff") as { id: string; role: Role }[];
     const ok = (await Promise.all(field.map(async (u) => (locationInScope(await scopeOf(u.id, u.role), data.locationId) ? u.id : null)))).filter((x): x is string => !!x);
     await notify(ok, { kind: "open_shift", title: `Open repeating shift: ${loc.name}`, body: `${how}. Ask for a visit if you can take it.`, url: "/jobs?who=open" });
   }
-  if (job && job.userId && job.userId !== data.userId) await notify([job.userId], { kind: "job", title: `Job moved to someone else: ${loc.name}`, body: `${fmtDate(job.date)}`, url: "/jobs" });
-  return back(`/jobs/series/${row.id}?created=${job ? "job" : "1"}`);
+  if (job && job.userId && job.userId !== data.userId) await notify([job.userId], { kind: "job", title: `Work order moved to someone else: ${loc.name}`, body: `${fmtDate(job.date)}`, url: "/jobs" });
+  return back(returnTo ? withFlag(returnTo, "saved=schedule") : `/jobs/series/${row.id}?created=${job ? "job" : "1"}`);
+}
+
+/**
+ * Change only how often a series repeats (the client page's quick form): a quick choice and the date
+ * of the first visit at the new frequency. Who, when, what and the end stay as they are; every future
+ * visit that still follows the series is replanned (visits changed on their own are left alone).
+ */
+export async function changeFrequency(seriesId: string, form: FormData) {
+  const me = await requireUser("MANAGER");
+  const sb = admin();
+  const returnTo = s(form, "returnTo")?.startsWith("/clients") ? s(form, "returnTo")! : `/jobs/series/${seriesId}`;
+  const prev = must(await sb.from("JobSeries").select("*, location:Location(name)").eq("id", seriesId).single(), "series") as JobSeries & { location: { name: string } };
+  if (!(await locationManageable(me, prev.locationId))) return back(returnTo, "That series is outside the clients and locations you manage.");
+  if (!prev.active) return back(returnTo, "That series is stopped. Open it on Work orders → Series to start it again.");
+  const from = s(form, "from") ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return back(returnTo, "Pick the date of the first visit at the new frequency.");
+  if (from < today()) return back(returnTo, "Pick a first visit from today on. Past visits stay as they are.");
+  const rule = patternFromChoice(s(form, "repeat") ?? "", from);
+  if (!rule) return back(returnTo, "Pick how often to clean.");
+  if (prev.endDate && prev.endDate < from) return back(returnTo, `This series ends ${fmtDate(prev.endDate)}, before that date. Change the end on the series page.`);
+  const next = { ...rule, startDate: from };
+  const row = must(await sb.from("JobSeries").update({ ...next, updatedAt: new Date().toISOString() }).eq("id", seriesId).select("*").single(), "save how often") as JobSeries;
+  const r = await replanSeries(row);
+  const how = `${describeSeries(row)} at ${row.startTime}`;
+  await audit(me, "series.update", "JobSeries", seriesId, `Series at ${prev.location.name}: now ${how}, from ${fmtDate(from)}. Future visits: ${r.updated} updated, ${r.added} added, ${r.removed + r.cancelled} taken off`,
+    diff(prev as unknown as Record<string, unknown>, next as unknown as Record<string, unknown>));
+  await notify([prev.userId], { kind: "job", title: `Repeating work order changed: ${prev.location.name}`, body: `Now ${how}, from ${fmtDate(from)}.`, url: "/jobs" });
+  return back(withFlag(returnTo, "saved=schedule"));
 }
 
 /** Pause a series between two dates (no visits then), or take a pause off. Visits already made in the range come off. */
@@ -137,7 +176,7 @@ export async function setPause(seriesId: string, form: FormData) {
   const row = must(await sb.from("JobSeries").update({ pauses, updatedAt: new Date().toISOString() }).eq("id", seriesId).select("*").single(), "save pause") as JobSeries;
   const r = await replanSeries(row);
   await audit(me, "series.update", "JobSeries", seriesId, `Series at ${prev.location.name}: ${summary}. Future visits: ${r.added} added, ${r.removed + r.cancelled} taken off`, { before: { pauses: prev.pauses }, after: { pauses } });
-  await notify([prev.userId], { kind: "job", title: `Repeating job ${remove ? "back on" : "paused"}: ${prev.location.name}`, body: summary, url: "/jobs" });
+  await notify([prev.userId], { kind: "job", title: `Repeating work order ${remove ? "back on" : "paused"}: ${prev.location.name}`, body: summary, url: "/jobs" });
   back(to);
 }
 
@@ -150,7 +189,7 @@ export async function stopSeries(id: string) {
   const row = must(await sb.from("JobSeries").update({ active: false, updatedAt: new Date().toISOString() }).eq("id", id).select("*").single(), "stop series") as JobSeries;
   const r = await replanSeries(row);
   await audit(me, "series.stop", "JobSeries", id, `Stopped series at ${prev.location.name} (${describeSeries(prev)}); ${r.removed + r.cancelled} future visits taken off`, { before: { active: true }, after: { active: false } });
-  await notify([prev.userId], { kind: "job", title: `Repeating job ended: ${prev.location.name}`, body: `${describeSeries(prev)}: no more visits from ${fmtDate(today())}.`, url: "/jobs" });
+  await notify([prev.userId], { kind: "job", title: `Repeating work order ended: ${prev.location.name}`, body: `${describeSeries(prev)}: no more visits from ${fmtDate(today())}.`, url: "/jobs" });
   back(`/jobs/series/${id}`);
 }
 
@@ -159,7 +198,7 @@ export async function skipVisit(jobId: string, skip: boolean) {
   const me = await requireUser("MANAGER");
   const sb = admin();
   const j = must(await sb.from("Assignment").select("id, userId, date, startTime, status, locationId, seriesId, location:Location(name)").eq("id", jobId).single(), "job") as unknown as { id: string; userId: string | null; date: string; startTime: string; status: string; locationId: string; seriesId: string | null; location: { name: string } };
-  if (!(await locationManageable(me, j.locationId))) return back(`/jobs/${jobId}`, "That job is outside the clients and locations you manage.");
+  if (!(await locationManageable(me, j.locationId))) return back(`/jobs/${jobId}`, "That work order is outside the clients and locations you manage.");
   const want = skip ? "CANCELLED" : "SCHEDULED";
   if (skip ? j.status !== "SCHEDULED" : j.status !== "CANCELLED") return back(j.seriesId ? `/jobs/series/${j.seriesId}` : `/jobs/${jobId}`, skip ? "Only a visit that hasn't started can be skipped." : "Only a skipped visit can be put back.");
   must(await sb.from("Assignment").update({ status: want }).eq("id", jobId), "skip visit");
@@ -168,13 +207,40 @@ export async function skipVisit(jobId: string, skip: boolean) {
   back(j.seriesId ? `/jobs/series/${j.seriesId}` : `/jobs/${jobId}`);
 }
 
+/**
+ * Move a work order that hasn't started to another date and/or time (the work order page: one-tap
+ * moves or a date and time). The same person keeps it; its length is kept unless an end is given.
+ * A series visit moved on its own no longer follows the series. The cleaner is told; audited.
+ */
+export async function rescheduleJob(jobId: string, form: FormData) {
+  const me = await requireUser("MANAGER");
+  const sb = admin();
+  const to = `/jobs/${jobId}`;
+  const j = must(await sb.from("Assignment").select("id, userId, date, startTime, endTime, status, locationId, seriesId, location:Location(name)").eq("id", jobId).single(), "work order") as unknown as
+    { id: string; userId: string | null; date: string; startTime: string; endTime: string | null; status: string; locationId: string; seriesId: string | null; location: { name: string } };
+  if (!(await locationManageable(me, j.locationId))) return back(to, "That work order is outside the clients and locations you manage.");
+  const { count } = await sb.from("Checkin").select("id", { count: "exact", head: true }).eq("assignmentId", jobId);
+  const date = s(form, "date") ?? "", startTime = s(form, "startTime") ?? j.startTime;
+  const endTime = form.has("endTime") ? s(form, "endTime") : movedEnd(j.startTime, j.endTime, startTime);
+  const problem = rescheduleProblem({ status: j.status, date: j.date, startTime: j.startTime, started: (count ?? 0) > 0 }, { date, startTime, endTime }, today());
+  if (problem) return back(to, problem);
+  const next = { date, startTime, endTime };
+  must(await sb.from("Assignment").update({ ...next, ...(j.seriesId ? { detached: true } : {}) }).eq("id", jobId), "reschedule work order");
+  const was = `${fmtDate(j.date)} at ${j.startTime}`, now = `${fmtDate(date)} at ${startTime}`;
+  const why = s(form, "reason")?.slice(0, 200) ?? null;
+  await audit(me, "job.reschedule", "Assignment", jobId, `Work order at ${j.location.name} moved from ${was} to ${now}${why ? ` (${why})` : ""}`,
+    diff({ date: j.date, startTime: j.startTime, endTime: j.endTime }, next));
+  await notify([j.userId], { kind: "job", title: `Work order moved: ${j.location.name}`, body: `Now ${now} (was ${was}).${why ? ` ${why}` : ""}`, url: to, dedupe: `move:${jobId}:${date}:${startTime}` });
+  back(`${to}?moved=1`);
+}
+
 /** Give a job to someone (from the suggestions on a job). */
 export async function assignJob(jobId: string, userId: string) {
   const me = await requireUser("MANAGER");
   const sb = admin();
   const j = must(await sb.from("Assignment").select("id, userId, date, startTime, status, locationId, seriesId, location:Location(name)").eq("id", jobId).single(), "job") as unknown as { id: string; userId: string | null; date: string; startTime: string; status: string; locationId: string; seriesId: string | null; location: { name: string } };
-  if (!(await locationManageable(me, j.locationId))) return back(`/jobs/${jobId}`, "That job is outside the clients and locations you manage.");
-  if (j.status !== "SCHEDULED") return back(`/jobs/${jobId}`, "Only a job that hasn't started can be given to someone else.");
+  if (!(await locationManageable(me, j.locationId))) return back(`/jobs/${jobId}`, "That work order is outside the clients and locations you manage.");
+  if (j.status !== "SCHEDULED") return back(`/jobs/${jobId}`, "Only a work order that hasn't started can be given to someone else.");
   const misfit = await personFits(userId, j.locationId);
   if (misfit) return back(`/jobs/${jobId}`, misfit);
   if (j.userId === userId) return back(`/jobs/${jobId}`);
@@ -184,8 +250,8 @@ export async function assignJob(jobId: string, userId: string) {
   must(await sb.from("ShiftClaim").update({ status: "APPROVED", decidedById: me.id, decidedAt: new Date().toISOString() }).eq("assignmentId", jobId).eq("userId", userId).eq("status", "PENDING"), "requests");
   must(await sb.from("ShiftClaim").update({ status: "DENIED", decidedById: me.id, decidedAt: new Date().toISOString() }).eq("assignmentId", jobId).neq("userId", userId).eq("status", "PENDING"), "requests");
   const when = `${fmtDate(j.date)} at ${j.startTime}`;
-  await notify([userId], { kind: "job", title: `New job: ${j.location.name}`, body: when, url: `/jobs/${jobId}` });
-  await notify([j.userId], { kind: "job", title: `Job moved to someone else: ${j.location.name}`, body: when, url: "/jobs" });
+  await notify([userId], { kind: "job", title: `New work order: ${j.location.name}`, body: when, url: `/jobs/${jobId}` });
+  await notify([j.userId], { kind: "job", title: `Work order moved to someone else: ${j.location.name}`, body: when, url: "/jobs" });
   back(`/jobs/${jobId}`);
 }
 

@@ -38,16 +38,16 @@ export async function POST(req: Request) {
     const mins = (start - now) / 60000;
     if (j.userId && mins > 0 && mins <= 35) {
       reminders++;
-      await notify([j.userId], { kind: "reminder", title: `Job at ${j.startTime}: ${j.location.name}`, body: "Starts in about 30 minutes.", url: `/jobs/${j.id}`, dedupe: `remind:${j.id}` });
+      await notify([j.userId], { kind: "reminder", title: `Work order at ${j.startTime}: ${j.location.name}`, body: "Starts in about 30 minutes.", url: `/jobs/${j.id}`, dedupe: `remind:${j.id}:${j.date}:${j.startTime}` });
     }
     // Late: past start + grace, but not hours later (no alerts for long-past jobs).
     if (mins <= -rules.lateMinutes && mins > -6 * 60) {
       late++;
       if (j.userId) {
-        await notify([j.userId], { kind: "late", title: `You haven't checked in at ${j.location.name}`, body: `It started at ${j.startTime}. Check in when you arrive.`, url: `/jobs/${j.id}`, dedupe: `late:${j.id}` });
-        await notify(managers.filter((id) => id !== j.userId), { kind: "late", title: `Not checked in: ${j.location.name}`, body: `Started at ${j.startTime}, no check-in yet.`, url: `/jobs/${j.id}`, dedupe: `late:${j.id}` });
+        await notify([j.userId], { kind: "late", title: `You haven't checked in at ${j.location.name}`, body: `It started at ${j.startTime}. Check in when you arrive.`, url: `/jobs/${j.id}`, dedupe: `late:${j.id}:${j.date}:${j.startTime}` });
+        await notify(managers.filter((id) => id !== j.userId), { kind: "late", title: `Not checked in: ${j.location.name}`, body: `Started at ${j.startTime}, no check-in yet.`, url: `/jobs/${j.id}`, dedupe: `late:${j.id}:${j.date}:${j.startTime}` });
       } else {
-        await notify(managers, { kind: "late", title: `Open shift not covered: ${j.location.name}`, body: `Started at ${j.startTime} with nobody assigned.`, url: `/jobs/${j.id}`, dedupe: `late:${j.id}` });
+        await notify(managers, { kind: "late", title: `Open shift not covered: ${j.location.name}`, body: `Started at ${j.startTime} with nobody assigned.`, url: `/jobs/${j.id}`, dedupe: `late:${j.id}:${j.date}:${j.startTime}` });
       }
     }
   }
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
   let series: number | null = null, reorder: number | null = null;
   if ((await getSetting<string>("dailyPlanRun")) !== day) {
     await setSettings({ dailyPlanRun: day });
-    try { series = await topUpSeries(); } catch (e) { errors.push(`Topping up repeating jobs failed: ${(e as Error).message}`); }
+    try { series = await topUpSeries(); } catch (e) { errors.push(`Topping up repeating work orders failed: ${(e as Error).message}`); }
     reorder = await reorderCheck();
     // The lead scan searches the web for a minute or two: it runs after this reply and never throws.
     const scan = await getLeadScan();

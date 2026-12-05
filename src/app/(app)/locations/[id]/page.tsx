@@ -67,11 +67,11 @@ export default async function LocationPage({ params, searchParams }: { params: P
   return (
     <>
       <PageHeader title={loc.name} subtitle={loc.address + (loc.client ? ` · ${loc.client.name}` : "")}
-        action={mgr && <Link href={`/jobs/new?locationId=${loc.id}`} className="btn-primary">New job</Link>} />
+        action={mgr && <Link href={`/jobs/new?locationId=${loc.id}`} className="btn-primary">New work order</Link>} />
       <HomeFlags c={loc.client} className="-mt-3 mb-4" />
       {loc.accessNotes && (showAccess
         ? <div className="card mb-5 text-sm"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />{loc.accessNotes}</div>
-        : <div className="card mb-5 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of your job here.</div>)}
+        : <div className="card mb-5 text-sm text-slate-500"><KeyRound className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />Access notes show on the day of your work order here.</div>)}
 
       {mgr && <HomeSize loc={loc} error={sp.error} saved={!!sp.homeSaved} />}
 
@@ -124,7 +124,7 @@ export default async function LocationPage({ params, searchParams }: { params: P
               <li key={n.id} className="p-3 text-sm">
                 <div className="font-semibold">{roomName[n.roomId] ?? "Room"}</div>
                 <p className="whitespace-pre-line">{n.body}</p>
-                <div className="text-xs text-slate-500">{n.user?.name ?? "Someone"} · {fmtDateTime(n.createdAt)}{n.assignmentId && <> · <Link href={`/jobs/${n.assignmentId}`} className="underline underline-offset-2">job</Link></>}</div>
+                <div className="text-xs text-slate-500">{n.user?.name ?? "Someone"} · {fmtDateTime(n.createdAt)}{n.assignmentId && <> · <Link href={`/jobs/${n.assignmentId}`} className="underline underline-offset-2">work order</Link></>}</div>
               </li>
             ))}
           </ul>
@@ -160,9 +160,9 @@ export default async function LocationPage({ params, searchParams }: { params: P
 
       {mgr && (
         <section className="mb-6">
-          <h2 className="h2">Job template</h2>
-          <p className="muted mb-2">New jobs here start with these. Room tasks still come from the floor plan.</p>
-          {sp.saved === "template" && <div className="mb-3 max-w-2xl rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Template saved. New jobs here fill in from it.</div>}
+          <h2 className="h2">Work order template</h2>
+          <p className="muted mb-2">New work orders here start with these. Room tasks still come from the floor plan.</p>
+          {sp.saved === "template" && <div className="mb-3 max-w-2xl rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Template saved. New work orders here fill in from it.</div>}
           <form action={saveJobTemplate} className="card max-w-2xl space-y-3">
             <input type="hidden" name="locationId" value={loc.id} />
             <div className="grid gap-3 sm:grid-cols-2">
@@ -177,10 +177,10 @@ export default async function LocationPage({ params, searchParams }: { params: P
                 <label className="text-sm"><span className="label">Usual end</span><input type="time" name="endTime" defaultValue={tpl?.endTime ?? ""} className="input" /></label>
               </div>
             </div>
-            <label className="block text-sm"><span className="label">Standard job checklist (one per line)</span>
+            <label className="block text-sm"><span className="label">Standard work order checklist (one per line)</span>
               <textarea name="tasks" rows={3} defaultValue={(tpl?.tasks ?? []).join("\n")} className="input" placeholder={"Empty all bins\nLock the back door"} />
             </label>
-            <label className="block text-sm"><span className="label">Job notes</span><textarea name="notes" rows={2} defaultValue={tpl?.notes ?? ""} className="input" /></label>
+            <label className="block text-sm"><span className="label">Work order notes</span><textarea name="notes" rows={2} defaultValue={tpl?.notes ?? ""} className="input" /></label>
             <button className="btn-primary">Save</button>
           </form>
         </section>

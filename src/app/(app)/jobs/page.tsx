@@ -57,8 +57,8 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
 
   return (
     <>
-      <PageHeader title={staffView ? "My jobs" : "Schedule"} subtitle={`Week of ${monday.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`}
-        action={lead && <Link href="/jobs/new" className="btn-primary">New job</Link>} />
+      <PageHeader title={staffView ? "My work orders" : "Schedule"} subtitle={`Week of ${monday.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}`}
+        action={lead && <Link href="/jobs/new" className="btn-primary">New work order</Link>} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={q({ week: offset - 1 })} className="btn-secondary">← Prev</Link>
         <Link href={q({ week: 0 })} className="btn-secondary">This week</Link>
@@ -79,7 +79,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
             <div key={d.toISOString()} className={`rounded-xl border p-2 ${isToday ? "border-brand-500 bg-brand-50" : "border-slate-200 bg-surface"}`}>
               <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-600">
                 {d.toLocaleDateString("en-US", { weekday: "short", month: "numeric", day: "numeric", timeZone: "UTC" })}
-                {lead && <Link href={`/jobs/new?date=${isoDay(d)}`} className="-m-2 flex h-10 w-10 items-center justify-center text-brand-600" title="Add job" aria-label="Add job"><Plus className="h-3.5 w-3.5" /></Link>}
+                {lead && <Link href={`/jobs/new?date=${isoDay(d)}`} className="-m-2 flex h-10 w-10 items-center justify-center text-brand-600" title="Add work order" aria-label="Add work order"><Plus className="h-3.5 w-3.5" /></Link>}
               </div>
               <div className="space-y-1.5">
                 {overOn(isoDay(d)).map((o) => {
@@ -115,7 +115,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ w
           );
         })}
       </div>
-      {jobs.length === 0 && <div className="mt-4"><Empty>No jobs this week.</Empty></div>}
+      {jobs.length === 0 && <div className="mt-4"><Empty>No work orders this week.</Empty></div>}
     </>
   );
 }

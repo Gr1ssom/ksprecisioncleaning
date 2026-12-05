@@ -63,7 +63,7 @@ export default async function TimeOffPage({ searchParams }: { searchParams: Prom
         <section>
           <h2 className="h2 mb-2">When I can work</h2>
           <form action={saveAvailability} className="card space-y-1">
-            <p className="muted mb-2">Your manager sees a warning when a job falls outside these hours.</p>
+            <p className="muted mb-2">Your manager sees a warning when a work order falls outside these hours.</p>
             {DAYS.map((name, d) => {
               const a = day(d);
               const mode = !a ? "any" : a.available ? "hours" : "off";

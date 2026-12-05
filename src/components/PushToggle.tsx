@@ -54,7 +54,7 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
       {state === "denied" && <p className="muted mt-1">Notifications are blocked for this app. Allow them in your phone&apos;s settings, then come back here.</p>}
       {(state === "off" || state === "on") && (
         <>
-          <p className="muted mt-1">{state === "on" ? "On for this phone: new jobs, reminders before a job, shift and time-off decisions." : "Get new jobs, reminders before a job, and decisions on your requests."}</p>
+          <p className="muted mt-1">{state === "on" ? "On for this phone: new work orders, reminders before a work order, shift and time-off decisions." : "Get new work orders, reminders before a work order, and decisions on your requests."}</p>
           <button type="button" disabled={pending} onClick={state === "on" ? turnOff : turnOn} className={`mt-3 ${state === "on" ? "btn-secondary" : "btn-primary"}`}>
             {state === "on" ? <><BellOff className="h-4 w-4" />Turn off</> : <><BellRing className="h-4 w-4" />Turn on</>}
           </button>

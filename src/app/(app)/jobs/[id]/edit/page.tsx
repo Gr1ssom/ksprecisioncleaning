@@ -27,7 +27,7 @@ export default async function EditJob({ params, searchParams }: { params: Promis
   await requireLocation(me, j.locationId);
   return (
     <>
-      <PageHeader title={sp.repeat && !j.seriesId ? "Make this job repeat" : "Edit job"} />
+      <PageHeader title={sp.repeat && !j.seriesId ? "Make this work order repeat" : "Edit work order"} />
       {sp.error && <div className="mb-4 max-w-2xl rounded-lg bg-red-50 p-3 text-sm text-red-800">{sp.error.slice(0, 200)}</div>}
       <JobForm locations={must(locations, "locations") as Opt[]} staff={must(staff, "team") as Opt[]}
         serviceTypes={services.filter((t) => t.active || t.id === j.serviceTypeId)} job={j} today={today()} defaults={sp.repeat ? { repeat: sp.repeat } : undefined} />

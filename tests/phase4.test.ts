@@ -141,7 +141,7 @@ describe("suggesting people for a job", () => {
     expect(ranked.slice(0, 2).map((r) => r.id)).toEqual(["light", "busy"]);
     expect(ranked.slice(2).every((r) => r.blocked)).toBe(true);
     expect(ranked.find((r) => r.id === "off")!.notes).toContain("Approved time off");
-    expect(ranked.find((r) => r.id === "clash")!.notes).toContain("Another job at 19:00");
+    expect(ranked.find((r) => r.id === "clash")!.notes).toContain("Another work order at 19:00");
   });
   it("prefers someone already nearby that day, and warns about overtime and pending time off", () => {
     const near = p("near", { weekHours: 12, otherJobs: [{ id: "a", date: "2026-12-01", startTime: "09:00", endTime: "11:00", lat: 41.881, lng: -87.631 }] });

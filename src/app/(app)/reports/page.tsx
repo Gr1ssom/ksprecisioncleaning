@@ -126,7 +126,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
                 minutes={Object.fromEntries(report.rooms.map((r) => [r.roomId, r.avgMin]))} />
             </div>
           )}
-          {report.rooms.length ? <RoomTimeTable report={report} /> : <Empty>No room timers recorded here yet. Staff start them from the job&apos;s room map.</Empty>}
+          {report.rooms.length ? <RoomTimeTable report={report} /> : <Empty>No room timers recorded here yet. Staff start them from the work order&apos;s room map.</Empty>}
         </section>
       ) : (
         <>
@@ -173,7 +173,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
               <QualityTable title="By cleaner" rows={[...byCleaner.values()]} nameOf={nameOf} />
               <QualityTable title="By location" rows={[...byLocation.values()]} nameOf={nameOf} />
             </div>
-          ) : <div className="mb-6"><Empty>No inspections or client ratings in this period yet. Inspect a finished job from its page, or turn on visit reports for a client.</Empty></div>}
+          ) : <div className="mb-6"><Empty>No inspections or client ratings in this period yet. Inspect a finished work order from its page, or turn on visit reports for a client.</Empty></div>}
           <p className="muted mb-2">Quality score: every inspected room (pass 100, touch-up 60, fail 0) and every client rating (5 stars = 100, 1 star = 0) counts once.</p>
 
           <h2 className="h2 mb-2 mt-6">By location</h2>

@@ -33,7 +33,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <PageHeader title="Payroll" subtitle={`Hours from the shift clock and check-ins (${rules.paidDriveTime ? "whole days" : "job time only"}, breaks ${rules.paidBreaks ? "paid" : "unpaid"}), ready for Wave Payroll.`}
+      <PageHeader title="Payroll" subtitle={`Hours from the shift clock and check-ins (${rules.paidDriveTime ? "whole days" : "work order time only"}, breaks ${rules.paidBreaks ? "paid" : "unpaid"}), ready for Wave Payroll.`}
         action={<div className="flex flex-wrap gap-2"><Link href="/payroll/rates" className="btn-secondary">Pay rates</Link><a href={`/payroll/export?${qs}`} className="btn-primary">Download CSV</a></div>} />
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <div><label className="label">From</label><input type="date" name="from" defaultValue={from} className="input" /></div>

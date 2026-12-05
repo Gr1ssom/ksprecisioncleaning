@@ -5,7 +5,7 @@ const hrefs = (role: "STAFF" | "TRAINER" | "MANAGER" | "OWNER") => pagesFor(navF
 
 describe("navigation", () => {
   it("gives the owner nine sidebar entries that still reach every page", () => {
-    expect(navFor("OWNER").map((i) => i.label)).toEqual(["Dashboard", "Check in", "Jobs", "Clients", "Hours", "Invoices", "Inventory", "Team", "More"]);
+    expect(navFor("OWNER").map((i) => i.label)).toEqual(["Dashboard", "Check in", "Work orders", "Clients", "Hours", "Invoices", "Inventory", "Team", "More"]);
     expect(hrefs("OWNER").sort()).toEqual(["/account", "/activity", "/checkin", "/clients", "/dashboard", "/expenses", "/inventory", "/inventory/orders", "/invoices", "/issues", "/jobs", "/jobs/route", "/jobs/series", "/leads", "/locations", "/my-day", "/notifications", "/payroll", "/payroll/rates", "/quotes", "/receipts", "/reports", "/reports/people", "/reports/trends", "/requests", "/sds", "/settings", "/sops", "/team", "/team/training", "/time", "/timeoff"]);
   });
   it("never links a role to a page above it", () => {
@@ -43,7 +43,7 @@ describe("navigation", () => {
     expect(itemActive("/jobs", more)).toBe(false);
   });
   it("highlights only the most specific tab", () => {
-    const jobs = navFor("MANAGER").find((i) => i.label === "Jobs")!.tabs!;
+    const jobs = navFor("MANAGER").find((i) => i.label === "Work orders")!.tabs!;
     expect(activeTab(jobs, "/jobs/series/abc")).toBe("/jobs/series");
     expect(activeTab(jobs, "/jobs/abc")).toBe("/jobs");
     expect(activeTab(jobs, "/settings")).toBeNull();

@@ -7,13 +7,13 @@ import { atLeast, isField, type Role } from "./session";
 /** One page. `min` is the lowest role that may open it (the page itself checks again). */
 export type NavLink = { href: string; label: string; icon: LucideIcon; min: Role };
 /** A sidebar entry. With `tabs`, it is a section: the pages inside show as tabs across the top. */
-export type NavItem = NavLink & { mobile?: boolean; tabs?: NavLink[] };
+export type NavItem = NavLink & { mobile?: boolean; tabs?: NavLink[]; /** Shorter label for the phone tab bar. */ short?: string };
 
 const dashboard: NavItem = { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, min: "STAFF", mobile: true };
 const myday: NavLink = { href: "/my-day", label: "My day", icon: Sunrise, min: "STAFF" };
 const leadsTab: NavLink = { href: "/leads", label: "Leads", icon: UserSearch, min: "MANAGER" };
 const checkin: NavItem = { href: "/checkin", label: "Check in", icon: MapPin, min: "STAFF", mobile: true };
-const jobs: NavItem = { href: "/jobs", label: "Jobs", icon: CalendarDays, min: "STAFF", mobile: true };
+const jobs: NavItem = { href: "/jobs", label: "Work orders", short: "Orders", icon: CalendarDays, min: "STAFF", mobile: true };
 const schedule: NavLink = { href: "/jobs", label: "Schedule", icon: CalendarDays, min: "STAFF" };
 const series: NavLink = { href: "/jobs/series", label: "Series", icon: Repeat, min: "MANAGER" };
 const route: NavLink = { href: "/jobs/route", label: "Route", icon: Route, min: "STAFF" };

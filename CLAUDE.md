@@ -266,9 +266,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   has **no `app_change` trigger on purpose**. The calendar shows the person's jobs (managers: jobs in scope);
   managers and the owner also see the week's money, invoices, leads and (owner) pay this week. Weather is
   Open-Meteo (free, no key, `src/lib/weather.ts`), the whole day 4am to midnight, for Sullivan, MO
-  (`HOME_PLACE`) unless the person picks another town. Two looks per person (`Board.theme`): "classic"
-  (the brand) or "halloween", a dark warm theme scoped to the page (`.theme-halloween` in `globals.css`
-  re-points the colour variables; nothing outside My day changes). Grids use container queries (`@container`).
+  (`HOME_PLACE`) unless the person picks another town. Water: five tap sections per tumbler (`tapWater()`),
+  animated in CSS (`.water-*`, still with reduced motion). Grids use container queries (`@container`).
 - **Leads** (`/leads`, managers, Clients section): `Lead` (NEW → CONTACTED → WALKTHROUGH → QUOTED → WON /
   LOST, closed never deleted, audited) from a manager, a public quote (`/get-quote` adds one, source
   WEB_QUOTE) or a post found online. "Make a quote" opens New quote with `?leadId`.
@@ -279,6 +278,20 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   per link, `parseScanReply()`/`cleanLink()`), managers are alerted, and they save or dismiss each. It
   never logs in or scrapes; private Facebook groups can't be reached (add those leads by hand with the link).
   Needs `ANTHROPIC_API_KEY`; without it the scan records a note and finds nothing. Never throws.
+
+- **Look (whole app):** `User.look` ("classic" or "halloween"), set on My account or My day with `LookToggle`
+  (`setLook`, own row only). The app layout puts `.theme-halloween` on its wrapper (`data-look`), which
+  re-points the colour variables (ink, paper, surface, brand, slate) for every page; text pairs meet WCAG AA.
+  Style by variables, never by checking the look in a component.
+- **How often we clean (Clients page):** each client card shows its locations' repeating series (`ClientSchedule`)
+  with a quick "How often / Starting" form (`changeFrequency`: only the rule and start change, then
+  `replanSeries()`), or a short form to start one (`saveSeries` with `returnTo`). Same rules and audit as Jobs → Series.
+
+- **Reschedule:** a work order that hasn't started (SCHEDULED, no check-in) moves from its page ("Reschedule":
+  next day / 1 or 2 weeks later in one tap, or any date and time) through `rescheduleJob` (`src/app/actions/plan.ts`):
+  same person, same length unless an end is given (`movedEnd()`), rules in `src/lib/reschedule.ts` (pure, tested),
+  a series visit becomes `detached`, the cleaner is told, audited as `job.reschedule`. Reminders are keyed on the
+  work order's date and time, so a moved one is reminded again.
 
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
@@ -461,6 +474,8 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
 - Pages start with `PageHeader` (`src/components/ui.tsx`).
 
 ## Wording
+- Each visit at a client's place (an `Assignment`) is a **work order** on screen ("New work order", "Work
+  orders" in the nav, "Orders" on the phone tab bar). Code, tables and URLs keep `job`/`Assignment`/`/jobs`.
 - Sentence case for titles and buttons. One word per action where it reads naturally ("Save",
   "Add", "Approve"). Errors say what failed and what to do next.
 
