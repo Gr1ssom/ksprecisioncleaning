@@ -295,6 +295,29 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   another day, or tap its Move button and then "Move here" (phones); `MoveBoard` calls `moveToDay` (same time,
   same cleaner) and offers Undo. Both paths share `moveWorkOrder()` in `plan.ts`.
 
+## Monthly client schedules (v1.18)
+- **Client side:** `/c/<token>/schedule/<yyyy-mm>` (portal token, no sign-in; linked from the portal's
+  Upcoming section) shows the client's visits that month on a calendar. They tap "Looks good", leave a
+  note, or "Change date" on a visit and pick an open date and time. Nothing moves until a manager accepts.
+  `answerSchedule` (`src/app/actions/public.ts`, token is the key) re-checks every pick on the server.
+- **"Free" means the visit's cleaner is free** (one person per job): no time off (approved or asked
+  for), works that weekday, inside their weekly hours (7am–9pm when none set), no overlapping work
+  order; open shifts are free when anyone in the field who may work that location is. Never a date the
+  location already has another visit, never before tomorrow, only inside that month. All rules are in
+  `src/lib/monthSchedule.ts` (pure, tested); data in `src/lib/monthScheduleData.ts`
+  (`loadClientMonth`, `slotRulesFor`, `loadPortalMonth`). The client sees open times only, never why
+  a slot is taken or who works it.
+- `ScheduleNotice` (one per client per month: sent when/to whom, status SENT → CONFIRMED / CHANGES →
+  REVIEWED, the client's note) and `ScheduleChange` (a picked move: PENDING → ACCEPTED / DECLINED, or
+  WITHDRAWN when a newer answer replaces it; at most one PENDING per visit, unique index).
+- **Managers:** Work orders → Client months (`/jobs/months`): per client the status, note and picked
+  dates with Accept / Decline (`decideScheduleChange` in `plan.ts`: claims the change, checks the slot
+  is still free, then moves through `moveWorkOrder()`, so it is audited and the cleaner is told), share
+  or email the link, "Mark as sent", "Mark reviewed". The client is emailed each decision when email is set up.
+- **On the 1st** `/api/cron` runs `sendMonthlySchedules()` when the `scheduleAutoSend` setting is on
+  (off by default; switched on that page, audited): each client with visits that month and nothing sent
+  yet is emailed once. Without an email sender, managers get one alert to share the links by hand.
+
 ## Roles
 - `STAFF` < `TRAINER` < `MANAGER` < `OWNER` (`src/lib/session.ts`). Use `isLead()` (manager, owner)
   and `isField()` (staff, trainer) instead of comparing to `"STAFF"`. Pages call
@@ -324,7 +347,7 @@ maps, SOPs, inventory, Wave invoicing and payroll export.
   sidebar entries; related pages share one entry and switch with tabs (`SectionTabs`, rendered by
   the app layout): Clients | Locations | SOPs, Hours | Requests | Time off | Payroll, and More
   (Reports | Activity | Issues | Alerts | Settings | My account). The bell (unread alerts) sits in
-  the phone top bar and the sidebar footer. Jobs (Schedule | Series | Route), Inventory (Stock |
+  the phone top bar and the sidebar footer. Jobs (Schedule | Series | Client months | Route), Inventory (Stock |
   Orders) and Team (Team | Training) are sections for managers; trainers get Training in their list; More also has Trends and People for the owner. A new page goes into the section it belongs to, with the lowest
   role that may see it, and the page itself must call `requireUser` with that same role. Add a new
   top-level entry only when nothing fits.

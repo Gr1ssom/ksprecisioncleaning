@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CreditCard, ExternalLink, FileDown, Star } from "lucide-react";
+import { CalendarDays, CreditCard, ExternalLink, FileDown, Star } from "lucide-react";
 import { answerQuote, submitRequest } from "@/app/actions/public";
 import { REQUEST_LABEL, type RequestStatus } from "@/lib/clientRequestRules";
 import { describeSeries, patternFromChoice } from "@/lib/series";
 import { loadPortal } from "@/lib/clientReports";
+import { monthLabel, monthOf, shiftMonth } from "@/lib/monthSchedule";
 import { Badge, Empty } from "@/components/ui";
 import { fmtDate, money, today } from "@/lib/format";
 
@@ -29,6 +30,11 @@ export default async function PortalPage({ params, searchParams }: { params: Pro
 
       <section className="mt-6">
         <div className="mb-2 flex items-center gap-3"><h2 className="h2">Upcoming</h2><span className="rule" /></div>
+        <div className="mb-2 flex flex-wrap gap-2">
+          {[monthOf(now), shiftMonth(monthOf(now), 1)].map((m) => (
+            <Link key={m} href={`/c/${token}/schedule/${m}`} className="btn-secondary"><CalendarDays className="h-4 w-4" />{monthLabel(m)} schedule</Link>
+          ))}
+        </div>
         {p.upcoming.length ? (
           <ul className="card divide-y divide-slate-100 p-0 text-sm">
             {p.upcoming.map((v) => (

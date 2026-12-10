@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, MapPin, CalendarDays, Building2, BookOpen, TriangleAlert, Clock, Package,
+  LayoutDashboard, MapPin, CalendarDays, CalendarCheck, Building2, BookOpen, TriangleAlert, Clock, Package,
   BarChart3, Handshake, ReceiptText, FlaskConical, Banknote, BadgeDollarSign, Repeat, Route, ShoppingCart, TrendingUp, UserCheck, Receipt, Users, Settings, Wallet, History, UserCog, Ellipsis, CalendarOff, Inbox, Bell, GraduationCap, Calculator, Sunrise, UserSearch, type LucideIcon,
 } from "lucide-react";
 import { atLeast, isField, type Role } from "./session";
@@ -17,6 +17,7 @@ const jobs: NavItem = { href: "/jobs", label: "Work orders", short: "Orders", ic
 const schedule: NavLink = { href: "/jobs", label: "Schedule", icon: CalendarDays, min: "STAFF" };
 const series: NavLink = { href: "/jobs/series", label: "Series", icon: Repeat, min: "MANAGER" };
 const route: NavLink = { href: "/jobs/route", label: "Route", icon: Route, min: "STAFF" };
+const months: NavLink = { href: "/jobs/months", label: "Client months", icon: CalendarCheck, min: "MANAGER" };
 const clients: NavLink = { href: "/clients", label: "Clients", icon: Handshake, min: "MANAGER" };
 const locations: NavLink = { href: "/locations", label: "Locations", icon: Building2, min: "STAFF" };
 const sops: NavLink = { href: "/sops", label: "SOPs", icon: BookOpen, min: "STAFF" };
@@ -39,7 +40,7 @@ const STAFF: NavItem[] = [dashboard, myday, checkin, jobs, { ...locations, mobil
 
 /** Managers and the owner: related pages share one sidebar entry and switch with tabs. */
 const LEAD: NavItem[] = [
-  { ...dashboard, tabs: [{ href: dashboard.href, label: dashboard.label, icon: dashboard.icon, min: dashboard.min }, myday] }, checkin, { ...jobs, tabs: [schedule, series, route] },
+  { ...dashboard, tabs: [{ href: dashboard.href, label: dashboard.label, icon: dashboard.icon, min: dashboard.min }, myday] }, checkin, { ...jobs, tabs: [schedule, series, months, route] },
   { ...clients, mobile: true, tabs: [clients, leadsTab, quotes, locations, sops, sds] },
   { ...hours, tabs: [hours, requests, timeoff, payroll, rates] },
   { href: "/invoices", label: "Invoices", icon: Receipt, min: "MANAGER" },

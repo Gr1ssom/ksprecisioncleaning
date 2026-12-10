@@ -13,7 +13,9 @@ import { replanSeries, topUpSeries } from "@/lib/seriesJobs";
 import { reorderCheck } from "@/lib/purchasing";
 import { movedEnd, rescheduleProblem } from "@/lib/reschedule";
 import { trainingProblem } from "@/lib/training";
-import type { Assignment, JobSeries, Profile, PurchaseOrder } from "@/lib/types";
+import { monthLabel, moveProblem } from "@/lib/monthSchedule";
+import { loadClientMonth, slotRulesFor, tellClientDecision } from "@/lib/monthScheduleData";
+import type { Assignment, JobSeries, Profile, PurchaseOrder, ScheduleChange } from "@/lib/types";
 import type { Role } from "@/lib/session";
 
 const s = (f: FormData, k: string) => (String(f.get(k) ?? "").trim() || null);
@@ -231,6 +233,47 @@ export async function moveToDay(jobId: string, date: string): Promise<{ ok: true
   if ("error" in r) return r;
   revalidatePath("/", "layout");
   return r;
+}
+
+/**
+ * A manager accepts or declines a date a client picked on their monthly schedule. Accepting checks
+ * the slot is still free, then moves the work order like Reschedule does (audited, cleaner told).
+ * The client is emailed the answer when email is set up; their schedule page shows it either way.
+ */
+export async function decideScheduleChange(changeId: string, accept: boolean) {
+  const me = await requireUser("MANAGER");
+  const sb = admin();
+  const ch = must(await sb.from("ScheduleChange").select("*, notice:ScheduleNotice(clientId, month), job:Assignment(locationId, location:Location(name))").eq("id", changeId).maybeSingle(), "schedule change") as
+    (ScheduleChange & { notice: { clientId: string; month: string }; job: { locationId: string; location: { name: string } } }) | null;
+  if (!ch) return back("/jobs/months", "That change doesn't exist any more. Refresh the page.");
+  const month = ch.notice.month.slice(0, 7);
+  const to = `/jobs/months?month=${month}#c-${ch.notice.clientId}`;
+  if (!(await locationManageable(me, ch.job.locationId))) return back(to, "That client is outside the clients and locations you manage.");
+  if (ch.status !== "PENDING") return back(to, "That change was already decided, or the client replaced it.");
+  const now = new Date().toISOString();
+  if (accept) {
+    const m = await loadClientMonth(ch.notice.clientId, month);
+    const v = m?.visits.find((x) => x.id === ch.assignmentId);
+    if (!v || !v.movable) return back(to, "That visit can't move any more (it started, was cancelled or is too soon). Decline it, or use Reschedule on the work order.");
+    const rules = (await slotRulesFor([v], month)).get(v.id)!;
+    const problem = moveProblem(v, month, { date: ch.toDate, time: ch.toTime }, rules);
+    if (problem) return back(to, `${problem.replace("Pick another open time.", "")} Decline it, or use Reschedule on the work order to move it anyway.`.trim());
+  }
+  // Claim the change first so two managers can't both act on it.
+  const claimed = must(await sb.from("ScheduleChange").update({ status: accept ? "ACCEPTED" : "DECLINED", decidedAt: now, decidedById: me.id })
+    .eq("id", changeId).eq("status", "PENDING").select("id"), "decide change") as { id: string }[];
+  if (!claimed.length) return back(to, "Someone else just decided that change.");
+  if (accept) {
+    const r = await moveWorkOrder(me, ch.assignmentId, { date: ch.toDate, startTime: ch.toTime, endTime: undefined, reason: `Client asked on their ${monthLabel(month)} schedule` });
+    if ("error" in r) {
+      must(await sb.from("ScheduleChange").update({ status: "PENDING", decidedAt: null, decidedById: null }).eq("id", changeId), "undo decision");
+      return back(to, r.error);
+    }
+  } else {
+    await audit(me, "schedule.decline", "Assignment", ch.assignmentId, `Declined the client's request to move ${ch.job.location.name} from ${fmtDate(ch.fromDate)} ${ch.fromTime} to ${fmtDate(ch.toDate)} ${ch.toTime}`);
+  }
+  await tellClientDecision(ch.notice.clientId, month, ch, accept);
+  back(to);
 }
 
 /** The one place a work order is moved: checks, saves, audits and tells the cleaner. */
