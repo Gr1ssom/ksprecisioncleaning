@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { admin, must } from "@/lib/supabase/server";
 import { isLowRating } from "@/lib/quality";
 import { leads, leadsForClient, notify } from "@/lib/notify";
-import { today } from "@/lib/format";
+import { fmtDate, today } from "@/lib/format";
 import { REQUESTS_PER_DAY, canMove, parseRequest, type RequestStatus } from "@/lib/clientRequestRules";
 import { bookRequest, loadRequest } from "@/lib/requestBooking";
+import { fmt12, isMonth, monthBounds, monthLabel, moveProblem, parseAnswer } from "@/lib/monthSchedule";
+import { loadClientMonth, slotRulesFor } from "@/lib/monthScheduleData";
 
 /**
  * A client's rating of one visit, from the visit report page (no sign-in). The report token is the
@@ -80,4 +82,62 @@ export async function answerQuote(token: string, requestId: string, accept: bool
   must(await admin().from("ClientRequest").update({ status: "DECLINED", answeredAt: new Date().toISOString() }).eq("id", r.id).eq("status", "QUOTED"), "decline quote");
   await notify(await leadsForClient(c.id), { kind: "request", title: `Quote declined: ${c.name}`, body: r.details?.slice(0, 140) ?? null, url: "/requests", dedupe: `request-declined:${r.id}` });
   redirect(`/c/${token}?declined=1#requests`);
+}
+
+// ---------- Client portal: the monthly schedule (no sign-in; the portal token is the key) ----------
+/**
+ * The client's answer to their month: "Looks good", or a note and/or new dates for some visits.
+ * Every new date is checked again here with the same rules the calendar used (a slot may have been
+ * booked since the page loaded). A newer answer replaces a change still waiting for the same visit.
+ */
+export async function answerSchedule(token: string, month: string, form: FormData) {
+  const c = await portalClient(token);
+  if (!isMonth(month)) redirect(`/c/${token}`);
+  const page = `/c/${token}/schedule/${month}`;
+  const fail = (msg: string): never => redirect(`${page}?error=${encodeURIComponent(msg)}#answer`);
+  const parsed = parseAnswer(Object.fromEntries(form.entries()));
+  if (!parsed.ok) return fail(parsed.error);
+  const m = await loadClientMonth(c.id, month);
+  if (!m) redirect("/");
+  if (!m.visits.length) return fail(`There are no visits in ${monthLabel(month)} to answer for.`);
+  const { intent, comment, moves } = parsed.value;
+
+  // Check every move; later moves can't take a slot an earlier one in this answer just took.
+  const rules = await slotRulesFor(m.visits.filter((v) => v.movable), month);
+  for (const mv of moves) {
+    const v = m.visits.find((x) => x.id === mv.assignmentId);
+    if (!v || !v.movable) return fail("One of those visits can't be moved any more (it's too soon or already started). Call us to change it.");
+    const r = rules.get(v.id)!;
+    const problem = moveProblem(v, month, { date: mv.date, time: mv.time }, r);
+    if (problem) return fail(`${v.location}, ${fmtDate(v.date)}: ${problem}`);
+    for (const other of rules.values()) {
+      for (const p of other.people) if (p.id === v.userId) p.jobs.push({ id: `${v.id}:new`, date: mv.date, start: mv.time, minutes: v.minutes });
+      if (other.locationDates.some((d) => d.id === v.id)) other.locationDates.push({ id: `${v.id}:new`, date: mv.date });
+    }
+  }
+
+  const sb = admin();
+  const now = new Date().toISOString();
+  const notice = must(await sb.from("ScheduleNotice").upsert({
+    clientId: c.id, month: monthBounds(month).first, status: intent === "confirm" ? "CONFIRMED" : "CHANGES", comment, respondedAt: now, reviewedAt: null, reviewedById: null,
+  }, { onConflict: "clientId,month" }).select("id").single(), "save your answer") as { id: string };
+  // "Looks good" takes back anything still waiting; new dates replace what was waiting for those visits.
+  const withdraw = intent === "confirm" ? m.visits.map((v) => v.id) : moves.map((x) => x.assignmentId);
+  if (withdraw.length) must(await sb.from("ScheduleChange").update({ status: "WITHDRAWN", decidedAt: now }).eq("status", "PENDING").in("assignmentId", withdraw), "replace earlier changes");
+  if (moves.length) {
+    must(await sb.from("ScheduleChange").insert(moves.map((mv) => {
+      const v = m.visits.find((x) => x.id === mv.assignmentId)!;
+      return { noticeId: notice.id, assignmentId: v.id, fromDate: v.date, fromTime: v.startTime, toDate: mv.date, toTime: mv.time };
+    })), "save the new dates");
+  }
+  const what = intent === "confirm" ? "confirmed" : moves.length ? `asked to move ${moves.length} visit${moves.length === 1 ? "" : "s"}` : "left a note";
+  await notify(await leadsForClient(c.id), {
+    kind: "schedule", title: `${c.name} ${what} (${monthLabel(month)})`,
+    body: [
+      ...moves.slice(0, 3).map((mv) => { const v = m.visits.find((x) => x.id === mv.assignmentId)!; return `${fmtDate(v.date)} → ${fmtDate(mv.date)} ${fmt12(mv.time)}`; }),
+      comment ? `“${comment.slice(0, 120)}”` : null,
+    ].filter(Boolean).join(" · ") || null,
+    url: `/jobs/months?month=${month}#c-${c.id}`, dedupe: `schedule-answer:${notice.id}:${now.slice(0, 16)}`,
+  });
+  redirect(`${page}?sent=${intent}#answer`);
 }

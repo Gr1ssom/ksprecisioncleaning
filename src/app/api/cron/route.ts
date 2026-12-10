@@ -8,6 +8,7 @@ import { getLeadScan, runLeadScan } from "@/lib/leadScan";
 import { reorderCheck } from "@/lib/purchasing";
 import { fromLocalInput, localDate, today } from "@/lib/format";
 import { createMonthlyDrafts, syncWavePaid } from "@/lib/billingRun";
+import { sendMonthlySchedules } from "@/lib/monthScheduleData";
 import type { Assignment, Shift } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export const maxDuration = 300;
  * Called by the database every 5 minutes (pg_cron, see the Phase 2 migration) with a key only the
  * database and this server know. Sends reminders before jobs and "not checked in" alerts. Each
  * alert has a dedupe key, so running again never repeats one. Also makes the monthly draft
- * invoices on the 1st and checks Wave for paid invoices about once an hour.
+ * invoices and sends client schedules on the 1st, and checks Wave for paid invoices about once an hour.
  */
 export async function POST(req: Request) {
   const sb = admin();
@@ -61,10 +62,12 @@ export async function POST(req: Request) {
   // Month start (Chicago): draft invoices for last month's visits, once (the run is claimed per month).
   // About once an hour: mark sent invoices paid when Wave says so (skipped without Wave).
   const errors: string[] = [];
-  let drafts: unknown = null, wave: unknown = null;
+  let drafts: unknown = null, wave: unknown = null, schedules: unknown = null;
   const day = localDate(new Date(now));
   if (day.endsWith("-01")) {
     try { drafts = await createMonthlyDrafts(null, { claim: true, day }); } catch (e) { errors.push(`Monthly draft invoices failed: ${(e as Error).message}`); }
+    // Each client's schedule for the month starting today (only when the switch is on; each client once).
+    try { schedules = await sendMonthlySchedules(day.slice(0, 7)); } catch (e) { errors.push(`Sending monthly client schedules failed: ${(e as Error).message}`); }
   }
   if (new Date(now).getUTCMinutes() < 5) {
     try { wave = await syncWavePaid(null); } catch (e) { errors.push(`Checking Wave for paid invoices failed: ${(e as Error).message}`); }
@@ -82,5 +85,5 @@ export async function POST(req: Request) {
   }
   // Thrown after the alerts went out, so the error lands on Activity without blocking them.
   if (errors.length) throw new Error(errors.join(" "));
-  return NextResponse.json({ ok: true, reminders, late, long, drafts, wave, series, reorder });
+  return NextResponse.json({ ok: true, reminders, late, long, drafts, wave, schedules, series, reorder });
 }

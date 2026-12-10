@@ -6,7 +6,7 @@ const hrefs = (role: "STAFF" | "TRAINER" | "MANAGER" | "OWNER") => pagesFor(navF
 describe("navigation", () => {
   it("gives the owner nine sidebar entries that still reach every page", () => {
     expect(navFor("OWNER").map((i) => i.label)).toEqual(["Dashboard", "Check in", "Work orders", "Clients", "Hours", "Invoices", "Inventory", "Team", "More"]);
-    expect(hrefs("OWNER").sort()).toEqual(["/account", "/activity", "/checkin", "/clients", "/dashboard", "/expenses", "/inventory", "/inventory/orders", "/invoices", "/issues", "/jobs", "/jobs/route", "/jobs/series", "/leads", "/locations", "/my-day", "/notifications", "/payroll", "/payroll/rates", "/quotes", "/receipts", "/reports", "/reports/people", "/reports/trends", "/requests", "/sds", "/settings", "/sops", "/team", "/team/training", "/time", "/timeoff"]);
+    expect(hrefs("OWNER").sort()).toEqual(["/account", "/activity", "/checkin", "/clients", "/dashboard", "/expenses", "/inventory", "/inventory/orders", "/invoices", "/issues", "/jobs", "/jobs/months", "/jobs/route", "/jobs/series", "/leads", "/locations", "/my-day", "/notifications", "/payroll", "/payroll/rates", "/quotes", "/receipts", "/reports", "/reports/people", "/reports/trends", "/requests", "/sds", "/settings", "/sops", "/team", "/team/training", "/time", "/timeoff"]);
   });
   it("never links a role to a page above it", () => {
     expect(hrefs("MANAGER")).not.toContain("/payroll");
@@ -19,7 +19,7 @@ describe("navigation", () => {
     expect(hrefs("MANAGER")).not.toContain("/reports/trends");
     expect(hrefs("MANAGER")).not.toContain("/reports/people");
     expect(hrefs("MANAGER")).toContain("/inventory/orders");
-    for (const h of ["/clients", "/invoices", "/inventory", "/team", "/settings", "/reports", "/payroll", "/activity", "/requests", "/jobs/series", "/inventory/orders", "/expenses", "/payroll/rates", "/quotes", "/leads"]) expect(hrefs("STAFF")).not.toContain(h);
+    for (const h of ["/clients", "/invoices", "/inventory", "/team", "/settings", "/reports", "/payroll", "/activity", "/requests", "/jobs/series", "/jobs/months", "/inventory/orders", "/expenses", "/payroll/rates", "/quotes", "/leads"]) expect(hrefs("STAFF")).not.toContain(h);
     expect(hrefs("STAFF")).not.toContain("/team/training");
     expect(hrefs("TRAINER")).toContain("/team/training");
     expect(hrefs("STAFF")).toEqual(["/dashboard", "/my-day", "/checkin", "/jobs", "/locations", "/sops", "/sds", "/issues", "/time", "/timeoff", "/receipts", "/notifications", "/account"]);
@@ -32,7 +32,7 @@ describe("navigation", () => {
     expect(tabsFor("MANAGER", "/time").map((t) => t.label)).toEqual(["Hours", "Requests", "Time off"]); // no Payroll tab for managers
     expect(tabsFor("MANAGER", "/issues").map((t) => t.label)).toEqual(["Reports", "Issues", "Alerts", "Settings", "My account"]);
     expect(tabsFor("OWNER", "/reports/trends").map((t) => t.label)).toEqual(["Reports", "Trends", "People", "Expenses", "Activity", "Issues", "Alerts", "Settings", "My account"]);
-    expect(tabsFor("MANAGER", "/jobs/abc").map((t) => t.label)).toEqual(["Schedule", "Series", "Route"]);
+    expect(tabsFor("MANAGER", "/jobs/abc").map((t) => t.label)).toEqual(["Schedule", "Series", "Client months", "Route"]);
     expect(tabsFor("MANAGER", "/inventory/orders").map((t) => t.label)).toEqual(["Stock", "Orders", "Receipts"]);
     expect(tabsFor("STAFF", "/sops")).toEqual([]);
     expect(tabsFor("STAFF", "/jobs")).toEqual([]); // staff keep a flat list (the route is linked from their day)

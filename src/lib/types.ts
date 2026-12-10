@@ -239,3 +239,15 @@ export type LeadFind = {
   id: string; url: string; title: string; snippet: string | null; site: string | null; kind: "RESIDENTIAL" | "COMMERCIAL";
   posted: string | null; area: string | null; status: "NEW" | "SAVED" | "DISMISSED"; leadId: string | null; foundAt: string; decidedAt: string | null;
 };
+
+/** A client's monthly schedule: sent when, and what they answered (one per client per month). */
+export type ScheduleNotice = {
+  id: string; clientId: string; month: string; status: "SENT" | "CONFIRMED" | "CHANGES" | "REVIEWED";
+  sentAt: string | null; sentTo: string | null; emailError: string | null; sentById: string | null;
+  comment: string | null; respondedAt: string | null; reviewedAt: string | null; reviewedById: string | null; createdAt: string;
+};
+/** A visit the client asked to move on their monthly schedule. */
+export type ScheduleChange = {
+  id: string; noticeId: string; assignmentId: string; fromDate: string; fromTime: string; toDate: string; toTime: string;
+  status: "PENDING" | "ACCEPTED" | "DECLINED" | "WITHDRAWN"; decidedAt: string | null; decidedById: string | null; createdAt: string;
+};
